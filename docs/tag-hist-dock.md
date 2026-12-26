@@ -125,7 +125,9 @@ node scripts/build.mjs --check
 node --test tests/history.test.mjs tests/conversation.test.mjs tests/apply.test.mjs tests/insets.test.mjs tests/toolset.test.mjs tests/shortcut-preferences.test.mjs tests/context-keys.test.mjs tests/model-presets-engine.test.mjs tests/model-presets-controller.test.mjs tests/model-presets-shortcuts.test.mjs tests/caret.test.mjs tests/session-marks.test.mjs tests/shortcut-migration.test.mjs tests/model-presets-storage.test.mjs tests/model-presets-apply.test.mjs tests/package-manifest.test.mjs tests/build.test.mjs tests/hud-position.test.mjs
 ```
 
-结果：构建产物校验通过，测试 **219 项全部通过**。覆盖重点包括：Tag／HIST 持久化、两种箭头与提示随模式切换、按当前标记顺序前后循环及回绕、隐藏 `+N` 项参与、整页插件时仍高亮标记项、当前项高亮、取消标记不删除历史、完整历史的前进分支与上限、历史模式后退／前进不变、快捷键注册与释放、底栏定位。新增的拖动回归覆盖纯函数、左右拖动让位与持久化、松手后刷新恢复、箭头按新顺序循环、`Esc`／拖出／`pointercancel` 取消、点击抑制与 `+N` 隐藏后缀；本机实装见交付记录。
+结果：构建产物校验通过，测试 **219 项全部通过**。覆盖重点包括：Tag／HIST 持久化、两种箭头与提示随模式切换、按当前标记顺序前后循环及回绕、隐藏 `+N` 项参与、整页插件时仍高亮标记项、当前项高亮、取消标记不删除历史、完整历史的前进分支与上限、历史模式后退／前进不变、快捷键注册与释放、底栏定位。新增的拖动回归覆盖纯函数、左右拖动让位与持久化、松手后刷新恢复、箭头按新顺序循环、`Esc`／拖出／`pointercancel` 取消、点击抑制与 `+N` 隐藏后缀。
+
+本机桌面端验收（2026-12-26）：构建产物已部署到当前 profile，用户实际拖动 Tag 底栏条目并确认**试验成功**。对应本地提交 `a76ead2`（`feat: allow dragging tagged sessions to reorder dock`）；未推送上游。
 
 建议维护者重点审阅：
 

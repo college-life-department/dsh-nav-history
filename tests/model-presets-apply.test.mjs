@@ -101,6 +101,12 @@ function makeContext(initial) {
     for (const listener of Array.from(sessionListeners)) listener();
     for (const listener of Array.from(workspaceListeners)) listener();
   };
+  const setSessionTitle = (id, displayTitle) => {
+    if (!sessionById[id]) return;
+    sessionById = { ...sessionById, [id]: { ...sessionById[id], displayTitle } };
+    for (const listener of Array.from(sessionListeners)) listener();
+    for (const listener of Array.from(workspaceListeners)) listener();
+  };
   /** Flip SessionListState.phase and notify, like the first Host list pull. */
   const setSessionPhase = (next) => {
     sessionPhase = next === 'pending' ? 'pending' : 'ready';
@@ -259,7 +265,7 @@ function makeContext(initial) {
   services.layout = ctx.layout;
   services.modelDirectories = { directoryFor: () => directory };
 
-  return { ctx, selections, openedSessions, selectionState, composerFocuses, registeredSlots, registeredShortcuts, contextMenuContributions, effectLabels, store, shortcutEdits, shortcutRecordings, shortcutRows, setStatuses, setProjections, setArchived, setSessions, setSessionPhase };
+  return { ctx, selections, openedSessions, selectionState, composerFocuses, registeredSlots, registeredShortcuts, contextMenuContributions, effectLabels, store, shortcutEdits, shortcutRecordings, shortcutRows, setStatuses, setProjections, setArchived, setSessions, setSessionTitle, setSessionPhase };
 }
 
 function applyBundle(initial, React) {
@@ -960,6 +966,7 @@ test('pinned dock follows mark order and shows waiting, running, failed, complet
   const harness = applyBundle(undefined, runtime.React);
   try {
     harness.setSessions(['s1', 's2', 's3', 's4', 's5']);
+    harness.setSessionTitle('s5', '');
     harness.setStatuses(new Map([
       // A blocked session stays yellow even while its runtime flag is still true.
       ['s3', { running: true, pendingInteraction: { kind: 'approval' }, completionUnread: true, completionFailed: true }],
@@ -984,6 +991,11 @@ test('pinned dock follows mark order and shows waiting, running, failed, complet
     assert.equal(pinnedNodes(runtime.tree)[0][1]['data-state'], 'waiting');
     assert.equal(pinnedNodes(runtime.tree)[1][1]['data-state'], 'running');
     assert.equal(pinnedNodes(runtime.tree)[2][1]['data-state'], 'failed');
+    const visibleMain = pinnedNodes(runtime.tree).map((node) => findAll(node, (child) => hasClass(child, 'dnh-pin-main'))[0]);
+    assert.match(visibleMain[0][1]['aria-label'], /pin\.status\.waiting$/, 'the waiting state is part of the accessible name');
+    assert.match(visibleMain[1][1]['aria-label'], /pin\.status\.running$/, 'the running state is part of the accessible name');
+    assert.match(visibleMain[2][1]['aria-label'], /pin\.status\.failed$/, 'the failed state is part of the accessible name');
+    assert.equal(visibleMain[0][1].title, visibleMain[0][1]['aria-label']);
 
     // A direct child still running makes its parent a running dock item too.
     harness.setProjections({ s1: { values: { subagentCatalog: [{ id: 'sub1' }] } } });
@@ -1008,10 +1020,15 @@ test('pinned dock follows mark order and shows waiting, running, failed, complet
     const moreButton = findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-btn'))[0];
     assert.ok(moreButton);
     assert.match(String(moreButton[2]), /2/);
+    assert.equal(moreButton[1]['aria-haspopup'], undefined, 'the popup is a disclosure, not an incomplete ARIA menu');
     click(moreButton);
+    assert.equal(findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-menu'))[0][1].role, 'group');
     const moreRows = findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-row'));
     assert.deepEqual(moreRows.map((node) => node[1]['data-session-mark']), ['s4', 's5']);
     assert.deepEqual(moreRows.map(glyphOf), [null, null]);
+    const moreTitles = moreRows.map((node) => findAll(node, (child) => hasClass(child, 'dnh-pin-title'))[0][2]);
+    assert.equal(moreTitles[1], 'pin.untitled', 'an unnamed conversation uses the dedicated fallback copy');
+    assert.ok(moreTitles.every((title) => !String(title).includes('history.untitled')));
     harness.setStatuses(new Map([
       ['s4', { completionUnread: true }],
       ['s5', {}],
@@ -1267,6 +1284,9 @@ test('the HUD mode button switches between pinned conversations and history, and
     assert.ok(mode, 'the small display switch is beside the flag');
     assert.equal(mode[1]['data-bar-mode'], 'pinned');
     assert.equal(mode[1]['aria-pressed'], false);
+    const modeName = mode[1]['aria-label'];
+    assert.equal(modeName, 'barMode.label', 'the pressed button has a stable accessible name');
+    assert.equal(mode[1].title, 'barMode.toHistory');
     assert.deepEqual(pinnedIds(firstRuntime.tree), ['s2', 's1']);
     assert.equal(findAll(firstRuntime.tree, (node) => hasClass(node, 'dnh-loc')).length, 0);
 
@@ -1275,6 +1295,8 @@ test('the HUD mode button switches between pinned conversations and history, and
     mode = findAll(firstRuntime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0];
     assert.equal(mode[1]['data-bar-mode'], 'history');
     assert.equal(mode[1]['aria-pressed'], true);
+    assert.equal(mode[1]['aria-label'], modeName, 'only aria-pressed changes with the display mode');
+    assert.equal(mode[1].title, 'barMode.toPinned');
     assert.deepEqual(pinnedIds(firstRuntime.tree), [], 'history mode hides the marked-conversation chips immediately');
     const locators = (tree) => findAll(tree, (node) => hasClass(node, 'dnh-loc') || hasClass(node, 'dnh-item'));
     assert.ok(locators(firstRuntime.tree).length > 0, 'history mode shows the ordinary history bar');
@@ -1294,6 +1316,7 @@ test('the HUD mode button switches between pinned conversations and history, and
     mode = findAll(firstRuntime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0];
     assert.equal(mode[1]['data-bar-mode'], 'pinned');
     assert.equal(mode[1]['aria-pressed'], false);
+    assert.equal(mode[1]['aria-label'], modeName);
 
     // Switch back to history, unmount, and mount a fresh instance: the saved choice survives.
     click(mode);

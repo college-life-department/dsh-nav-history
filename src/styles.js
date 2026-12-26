@@ -19,7 +19,8 @@ const CSS = `
     background: var(--dsw-alias-bg-base);
     border-top: 1px solid var(--dsw-alias-border-l1);
     position: relative;
-    z-index: 2100;
+    /* Keep the +N popup above the fixed flag dock (z-index 2200). */
+    z-index: 2250;
     overflow: visible;
     user-select: none;
   }
@@ -121,7 +122,7 @@ const CSS = `
     align-items: center;
     gap: 5px;
     max-width: 100%;
-    padding: 4px 24px 4px 8px;
+    padding: 4px 26px 4px 8px;
   }
   .dnh-pin-title {
     min-width: 0;
@@ -129,10 +130,34 @@ const CSS = `
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .dnh-pin-dot {
+  .smk-state-dot.dnh-pin-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.16));
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .smk-state-dot.dnh-pin-dot::after {
+    content: '';
+    position: static;
+    inset: auto;
+    border-radius: 0;
+    background: transparent;
+  }
+  .smk-state-dot.dnh-pin-dot[data-state='warning']::after {
+    content: '…';
+  }
+  .smk-state-dot.dnh-pin-dot[data-state='error']::after {
+    content: '!';
+  }
+  .smk-state-dot.dnh-pin-dot[data-state='done']::after {
+    content: '✓';
   }
   .dnh-pin-spinner {
     flex: none;
@@ -154,8 +179,8 @@ const CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: 5px;
@@ -176,6 +201,12 @@ const CSS = `
   .dnh-pin-remove:hover {
     background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2));
     color: var(--dsw-alias-label-primary);
+  }
+  @media (hover: none) {
+    .dnh-pin-remove {
+      opacity: 0.72;
+      pointer-events: auto;
+    }
   }
   .dnh-pin-remove:focus-visible,
   .dnh-more-btn:focus-visible,
@@ -210,7 +241,7 @@ const CSS = `
     flex-direction: column;
     gap: 1px;
     width: max-content;
-    min-width: 210px;
+    min-width: 180px;
     max-width: min(300px, calc(100vw - 24px));
     max-height: min(320px, 60vh);
     overflow-y: auto;

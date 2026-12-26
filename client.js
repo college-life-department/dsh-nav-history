@@ -128,7 +128,8 @@ window.__ModuleLoader__.load({
       background: var(--dsw-alias-bg-base);
       border-top: 1px solid var(--dsw-alias-border-l1);
       position: relative;
-      z-index: 2100;
+      /* Keep the +N popup above the fixed flag dock (z-index 2200). */
+      z-index: 2250;
       overflow: visible;
       user-select: none;
     }
@@ -230,7 +231,7 @@ window.__ModuleLoader__.load({
       align-items: center;
       gap: 5px;
       max-width: 100%;
-      padding: 4px 24px 4px 8px;
+      padding: 4px 26px 4px 8px;
     }
     .dnh-pin-title {
       min-width: 0;
@@ -238,10 +239,34 @@ window.__ModuleLoader__.load({
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .dnh-pin-dot {
+    .smk-state-dot.dnh-pin-dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       flex: none;
-      width: 7px;
-      height: 7px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.16));
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .smk-state-dot.dnh-pin-dot::after {
+      content: '';
+      position: static;
+      inset: auto;
+      border-radius: 0;
+      background: transparent;
+    }
+    .smk-state-dot.dnh-pin-dot[data-state='warning']::after {
+      content: '…';
+    }
+    .smk-state-dot.dnh-pin-dot[data-state='error']::after {
+      content: '!';
+    }
+    .smk-state-dot.dnh-pin-dot[data-state='done']::after {
+      content: '✓';
     }
     .dnh-pin-spinner {
       flex: none;
@@ -263,8 +288,8 @@ window.__ModuleLoader__.load({
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 18px;
-      height: 20px;
+      width: 24px;
+      height: 24px;
       padding: 0;
       border: 0;
       border-radius: 5px;
@@ -285,6 +310,12 @@ window.__ModuleLoader__.load({
     .dnh-pin-remove:hover {
       background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2));
       color: var(--dsw-alias-label-primary);
+    }
+    @media (hover: none) {
+      .dnh-pin-remove {
+        opacity: 0.72;
+        pointer-events: auto;
+      }
     }
     .dnh-pin-remove:focus-visible,
     .dnh-more-btn:focus-visible,
@@ -319,7 +350,7 @@ window.__ModuleLoader__.load({
       flex-direction: column;
       gap: 1px;
       width: max-content;
-      min-width: 210px;
+      min-width: 180px;
       max-width: min(300px, calc(100vw - 24px));
       max-height: min(320px, 60vh);
       overflow-y: auto;
@@ -4425,6 +4456,7 @@ window.__ModuleLoader__.load({
       const [marksEnabled, setMarksEnabled] = React.useState(() => (marksGate ? marksGate.enabled() : true));
       const [historyDock, setHistoryDock] = React.useState(() => (barMode ? barMode.isHistory() : false));
       const [menuOpen, setMenuOpen] = React.useState(false);
+      const menuButtonRef = React.useRef(null);
       React.useEffect(() => {
         let alive = true;
         const refresh = () => {
@@ -4474,6 +4506,11 @@ window.__ModuleLoader__.load({
           event.preventDefault?.();
           event.stopPropagation?.();
           setMenuOpen(false);
+          try {
+            menuButtonRef.current?.focus?.({ preventScroll: true });
+          } catch (error) {
+            // returning focus to the disclosure is a nicety; Escape still closes it
+          }
         };
         document.addEventListener('pointerdown', outside, true);
         document.addEventListener('keydown', escape, true);
@@ -4540,6 +4577,8 @@ window.__ModuleLoader__.load({
           );
         }
         if (state === 'waiting' || state === 'failed' || state === 'completed') {
+          // Each state has its own glyph as well as its own colour, so the dot
+          // does not rely on colour alone to communicate waiting / failed / done.
           return h('span', {
             key,
             className: 'smk-state-dot dnh-pin-dot',
@@ -4549,9 +4588,10 @@ window.__ModuleLoader__.load({
         }
         return null;
       };
+      const pinLabel = (entry) => entry.title || pinT('pin.untitled');
       const statusTitle = (entry) => (entry.status && entry.status !== 'idle'
-        ? `${entry.title || pinT('history.emptyLabel')} · ${pinT(`pin.status.${entry.status}`)}`
-        : (entry.title || pinT('history.emptyLabel')));
+        ? `${pinLabel(entry)} · ${pinT(`pin.status.${entry.status}`)}`
+        : pinLabel(entry));
       const openPinned = (sessionId) => {
         setMenuOpen(false);
         if (typeof controller.openSession === 'function') controller.openSession(sessionId);
@@ -4562,15 +4602,19 @@ window.__ModuleLoader__.load({
         setMenuOpen(false);
       };
   
-      if (marks && !historyDock) {
-        const list = marksEnabled ? pinned : [];
+      // Marked-session docking belongs to the session-marks tool. If that tool
+      // is off, fall back to plain navigation history instead of an empty bar.
+      const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+      if (pinnedDock) {
+        const list = pinned;
         const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
         const hidden = list.slice(visible.length);
         if (list.length === 0) {
           children.push(h('span', { key: 'pin-empty', className: 'dnh-pin-empty' }, pinT('pin.empty')));
         }
         for (const entry of visible) {
-          const label = entry.title || pinT('history.untitled');
+          const label = pinLabel(entry);
+          const accessibleName = statusTitle(entry);
           children.push(h('div', {
             key: `pin-${entry.sessionId}`,
             className: 'dnh-pin',
@@ -4581,7 +4625,8 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button',
               className: 'dnh-item dnh-pin-main',
-              title: statusTitle(entry),
+              title: accessibleName,
+              'aria-label': accessibleName,
               'data-session-id': entry.sessionId,
               onClick: () => openPinned(entry.sessionId),
             },
@@ -4602,30 +4647,40 @@ window.__ModuleLoader__.load({
         }
         if (hidden.length > 0) {
           const moreLabel = `${pinT('pin.more')} ${hidden.length}`;
-          children.push(h('div', { key: 'pin-more', className: 'dnh-more-wrap', 'data-dsh-nav-history': 'more' },
+          children.push(h('div', {
+            key: 'pin-more',
+            className: 'dnh-more-wrap',
+            'data-dsh-nav-history': 'more',
+            onBlur: (event) => {
+              const next = event?.relatedTarget;
+              if (!next || !event.currentTarget?.contains?.(next)) setMenuOpen(false);
+            },
+          },
             h('button', {
+              ref: menuButtonRef,
               type: 'button',
               className: 'dnh-item dnh-more-btn',
               title: pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
               'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
-              'aria-haspopup': 'menu',
               'aria-expanded': menuOpen,
               onClick: () => setMenuOpen((current) => !current),
             }, moreLabel),
             menuOpen ? h('div', {
+              key: 'popup',
               className: 'dnh-more-menu',
-              role: 'menu',
+              role: 'group',
               'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
             },
               h('div', { className: 'dnh-more-head' }, pinT('pin.moreTitle').replace('{count}', String(hidden.length))),
               ...hidden.map((entry) => {
-                const label = entry.title || pinT('history.untitled');
+                const label = pinLabel(entry);
+                const accessibleName = statusTitle(entry);
                 return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
                   h('button', {
                     type: 'button',
-                    role: 'menuitem',
                     className: 'dnh-more-main',
-                    title: statusTitle(entry),
+                    title: accessibleName,
+                    'aria-label': accessibleName,
                     'data-session-id': entry.sessionId,
                     onClick: () => openPinned(entry.sessionId),
                   }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),
@@ -7896,8 +7951,10 @@ window.__ModuleLoader__.load({
     'history.current': '当前',
     'history.empty': '还没有浏览记录',
     'history.emptyLabel': '未命名页面',
+    'barMode.label': '底栏显示浏览历史',
     'barMode.toHistory': '底栏切换到浏览历史',
     'barMode.toPinned': '底栏切换到标记会话',
+    'pin.untitled': '未命名会话',
     'pin.empty': '标记会话后显示在这里',
     'pin.unmark': '取消标记',
     'pin.more': '更多',
@@ -7983,8 +8040,10 @@ window.__ModuleLoader__.load({
     'history.current': 'Current',
     'history.empty': 'No browsing history yet',
     'history.emptyLabel': 'Untitled page',
+    'barMode.label': 'Show browse history in the bottom bar',
     'barMode.toHistory': 'Show browse history in the bottom bar',
     'barMode.toPinned': 'Show marked conversations in the bottom bar',
+    'pin.untitled': 'Untitled conversation',
     'pin.empty': 'Marked conversations appear here',
     'pin.unmark': 'Unmark',
     'pin.more': 'More',
@@ -8650,11 +8709,23 @@ window.__ModuleLoader__.load({
       gap: 6px;
     }
     .dnh-mode-toggle {
+      position: relative;
       transition: color 120ms ease, opacity 120ms ease;
     }
     .dnh-mode-toggle[data-bar-mode='history'] {
       opacity: 1;
       color: var(--dsw-alias-brand-primary);
+    }
+    .dnh-mode-toggle[data-bar-mode='history']::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: 3px;
+      width: 4px;
+      height: 4px;
+      margin-left: -2px;
+      border-radius: 50%;
+      background: currentColor;
     }
     .dnh-hist-dock .dnh-hist-toggle {
       color: var(--dsw-alias-label-secondary);
@@ -11286,6 +11357,7 @@ window.__ModuleLoader__.load({
       const anchor = marks?.getSnapshot?.()?.anchor === 'top' ? 'top' : 'bottom';
       const historyDock = Boolean(barMode && typeof barMode.isHistory === 'function' && barMode.isHistory());
       const modeTitle = label(historyDock ? 'barMode.toPinned' : 'barMode.toHistory');
+      const modeLabel = label('barMode.label');
       const entry = preferences?.entry?.(SM_ATTENTION_ID);
       const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
       const title = keys ? `${label('history.title')} (${keys})` : label('history.title');
@@ -11293,13 +11365,15 @@ window.__ModuleLoader__.load({
 
       useLayoutEffect(() => {
         if (!open) return undefined;
-        const doc = rootRef.current?.ownerDocument || (typeof document !== 'undefined' ? document : null);
-        if (open && doc) {
-          const active = doc.activeElement || null;
-          previousFocus.current = active && typeof rootRef.current?.contains === 'function' && rootRef.current.contains(active)
-            ? null
-            : active;
-        }
+        const root = rootRef.current;
+        const doc = root?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        const active = doc?.activeElement || null;
+        const body = doc?.body || null;
+        // The flag and its sibling controls are hidden while the list is open,
+        // so the focused trigger may already have fallen back to <body>.
+        previousFocus.current = active && active !== body && active.isConnected !== false
+          ? active
+          : toggleRef.current;
         const focusable = activeRef.current || panelRef.current;
         try {
           focusable?.focus?.({ preventScroll: true });
@@ -11309,8 +11383,13 @@ window.__ModuleLoader__.load({
         }
         return () => {
           const saved = previousFocus.current;
-          const previous = saved && saved.isConnected !== false ? saved : toggleRef.current;
           previousFocus.current = null;
+          const current = doc?.activeElement || null;
+          const insideRoot = Boolean(root && current && typeof root.contains === 'function' && root.contains(current));
+          const focusLost = !current || current === body || current.isConnected === false || insideRoot;
+          // An outside click has already focused its own target; leave it there.
+          if (!focusLost) return;
+          const previous = saved && saved !== body && saved.isConnected !== false ? saved : toggleRef.current;
           try {
             previous?.focus?.({ preventScroll: true });
           } catch (error) {
@@ -11380,7 +11459,7 @@ window.__ModuleLoader__.load({
         type: 'button',
         className: 'smk-attn-toggle smk-attn-toggle-muted dnh-mode-toggle',
         title: modeTitle,
-        'aria-label': modeTitle,
+        'aria-label': modeLabel,
         'aria-pressed': historyDock,
         'data-bar-mode': historyDock ? 'history' : 'pinned',
         onClick: () => barMode.toggle(),

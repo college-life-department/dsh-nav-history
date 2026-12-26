@@ -586,11 +586,23 @@ const SM_CSS = `
     gap: 6px;
   }
   .dnh-mode-toggle {
+    position: relative;
     transition: color 120ms ease, opacity 120ms ease;
   }
   .dnh-mode-toggle[data-bar-mode='history'] {
     opacity: 1;
     color: var(--dsw-alias-brand-primary);
+  }
+  .dnh-mode-toggle[data-bar-mode='history']::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: currentColor;
   }
   .dnh-hist-dock .dnh-hist-toggle {
     color: var(--dsw-alias-label-secondary);

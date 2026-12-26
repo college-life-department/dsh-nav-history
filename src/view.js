@@ -216,6 +216,7 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
     const [marksEnabled, setMarksEnabled] = React.useState(() => (marksGate ? marksGate.enabled() : true));
     const [historyDock, setHistoryDock] = React.useState(() => (barMode ? barMode.isHistory() : false));
     const [menuOpen, setMenuOpen] = React.useState(false);
+    const menuButtonRef = React.useRef(null);
     React.useEffect(() => {
       let alive = true;
       const refresh = () => {
@@ -265,6 +266,11 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         event.preventDefault?.();
         event.stopPropagation?.();
         setMenuOpen(false);
+        try {
+          menuButtonRef.current?.focus?.({ preventScroll: true });
+        } catch (error) {
+          // returning focus to the disclosure is a nicety; Escape still closes it
+        }
       };
       document.addEventListener('pointerdown', outside, true);
       document.addEventListener('keydown', escape, true);
@@ -331,6 +337,8 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         );
       }
       if (state === 'waiting' || state === 'failed' || state === 'completed') {
+        // Each state has its own glyph as well as its own colour, so the dot
+        // does not rely on colour alone to communicate waiting / failed / done.
         return h('span', {
           key,
           className: 'smk-state-dot dnh-pin-dot',
@@ -340,9 +348,10 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       }
       return null;
     };
+    const pinLabel = (entry) => entry.title || pinT('pin.untitled');
     const statusTitle = (entry) => (entry.status && entry.status !== 'idle'
-      ? `${entry.title || pinT('history.emptyLabel')} · ${pinT(`pin.status.${entry.status}`)}`
-      : (entry.title || pinT('history.emptyLabel')));
+      ? `${pinLabel(entry)} · ${pinT(`pin.status.${entry.status}`)}`
+      : pinLabel(entry));
     const openPinned = (sessionId) => {
       setMenuOpen(false);
       if (typeof controller.openSession === 'function') controller.openSession(sessionId);
@@ -353,15 +362,19 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       setMenuOpen(false);
     };
 
-    if (marks && !historyDock) {
-      const list = marksEnabled ? pinned : [];
+    // Marked-session docking belongs to the session-marks tool. If that tool
+    // is off, fall back to plain navigation history instead of an empty bar.
+    const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+    if (pinnedDock) {
+      const list = pinned;
       const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
       const hidden = list.slice(visible.length);
       if (list.length === 0) {
         children.push(h('span', { key: 'pin-empty', className: 'dnh-pin-empty' }, pinT('pin.empty')));
       }
       for (const entry of visible) {
-        const label = entry.title || pinT('history.untitled');
+        const label = pinLabel(entry);
+        const accessibleName = statusTitle(entry);
         children.push(h('div', {
           key: `pin-${entry.sessionId}`,
           className: 'dnh-pin',
@@ -372,7 +385,8 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
           h('button', {
             type: 'button',
             className: 'dnh-item dnh-pin-main',
-            title: statusTitle(entry),
+            title: accessibleName,
+            'aria-label': accessibleName,
             'data-session-id': entry.sessionId,
             onClick: () => openPinned(entry.sessionId),
           },
@@ -393,30 +407,40 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       }
       if (hidden.length > 0) {
         const moreLabel = `${pinT('pin.more')} ${hidden.length}`;
-        children.push(h('div', { key: 'pin-more', className: 'dnh-more-wrap', 'data-dsh-nav-history': 'more' },
+        children.push(h('div', {
+          key: 'pin-more',
+          className: 'dnh-more-wrap',
+          'data-dsh-nav-history': 'more',
+          onBlur: (event) => {
+            const next = event?.relatedTarget;
+            if (!next || !event.currentTarget?.contains?.(next)) setMenuOpen(false);
+          },
+        },
           h('button', {
+            ref: menuButtonRef,
             type: 'button',
             className: 'dnh-item dnh-more-btn',
             title: pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
             'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
-            'aria-haspopup': 'menu',
             'aria-expanded': menuOpen,
             onClick: () => setMenuOpen((current) => !current),
           }, moreLabel),
           menuOpen ? h('div', {
+            key: 'popup',
             className: 'dnh-more-menu',
-            role: 'menu',
+            role: 'group',
             'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
           },
             h('div', { className: 'dnh-more-head' }, pinT('pin.moreTitle').replace('{count}', String(hidden.length))),
             ...hidden.map((entry) => {
-              const label = entry.title || pinT('history.untitled');
+              const label = pinLabel(entry);
+              const accessibleName = statusTitle(entry);
               return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
                 h('button', {
                   type: 'button',
-                  role: 'menuitem',
                   className: 'dnh-more-main',
-                  title: statusTitle(entry),
+                  title: accessibleName,
+                  'aria-label': accessibleName,
                   'data-session-id': entry.sessionId,
                   onClick: () => openPinned(entry.sessionId),
                 }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),

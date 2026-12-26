@@ -135,6 +135,7 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
     const anchor = marks?.getSnapshot?.()?.anchor === 'top' ? 'top' : 'bottom';
     const historyDock = Boolean(barMode && typeof barMode.isHistory === 'function' && barMode.isHistory());
     const modeTitle = label(historyDock ? 'barMode.toPinned' : 'barMode.toHistory');
+    const modeLabel = label('barMode.label');
     const entry = preferences?.entry?.(SM_ATTENTION_ID);
     const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
     const title = keys ? `${label('history.title')} (${keys})` : label('history.title');
@@ -142,13 +143,15 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
 
     useLayoutEffect(() => {
       if (!open) return undefined;
-      const doc = rootRef.current?.ownerDocument || (typeof document !== 'undefined' ? document : null);
-      if (open && doc) {
-        const active = doc.activeElement || null;
-        previousFocus.current = active && typeof rootRef.current?.contains === 'function' && rootRef.current.contains(active)
-          ? null
-          : active;
-      }
+      const root = rootRef.current;
+      const doc = root?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      const active = doc?.activeElement || null;
+      const body = doc?.body || null;
+      // The flag and its sibling controls are hidden while the list is open,
+      // so the focused trigger may already have fallen back to <body>.
+      previousFocus.current = active && active !== body && active.isConnected !== false
+        ? active
+        : toggleRef.current;
       const focusable = activeRef.current || panelRef.current;
       try {
         focusable?.focus?.({ preventScroll: true });
@@ -158,8 +161,13 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
       }
       return () => {
         const saved = previousFocus.current;
-        const previous = saved && saved.isConnected !== false ? saved : toggleRef.current;
         previousFocus.current = null;
+        const current = doc?.activeElement || null;
+        const insideRoot = Boolean(root && current && typeof root.contains === 'function' && root.contains(current));
+        const focusLost = !current || current === body || current.isConnected === false || insideRoot;
+        // An outside click has already focused its own target; leave it there.
+        if (!focusLost) return;
+        const previous = saved && saved !== body && saved.isConnected !== false ? saved : toggleRef.current;
         try {
           previous?.focus?.({ preventScroll: true });
         } catch (error) {
@@ -229,7 +237,7 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
       type: 'button',
       className: 'smk-attn-toggle smk-attn-toggle-muted dnh-mode-toggle',
       title: modeTitle,
-      'aria-label': modeTitle,
+      'aria-label': modeLabel,
       'aria-pressed': historyDock,
       'data-bar-mode': historyDock ? 'history' : 'pinned',
       onClick: () => barMode.toggle(),

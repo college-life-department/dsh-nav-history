@@ -29,12 +29,19 @@
 
 ### 2.2 Tag：只列真实、已标记的会话
 
-- 顺序是**标记先后**，不是侧栏排序、最近活动或未读优先；旧标记直接沿用，不需要重新标记。
+- 顺序初始是**标记先后**，不是侧栏排序、最近活动或未读优先；旧标记直接沿用，不需要重新标记。用户拖动底栏条目后，保存的顺序取代初始顺序。
 - 只列会话目录中真实存在的会话；归档／删除的条目不会占位，取消归档或恢复后若标记仍在会重新出现。
 - 点击条目直接打开会话；超长标题省略。超过可见数量上限的部分进入 `+N` 菜单，不丢失、仍参与前后切换。
 - **当前项高亮**：当前打开的是已标记会话时高亮该条；当前打开整页插件时，仍高亮背后选中的那个标记会话；`+N` 菜单里的当前项同样高亮。
 - 取消标记有三条路：悬停条目的小 `×`、右键菜单、再按一次原来的会话标记快捷键。它只移出 Tag 底栏，不删除会话也不清空浏览历史。
 - 原有标记快捷键、自定义绑定、侧栏小旗帜按钮与 `dsh.nav-history.marks.v1` 中的标记数据保留。
+
+#### 拖动调整顺序
+
+- `Tag` 模式下按住可见条目的主体（不是 `×`）向左或向右拖动。移动不超过 4px 时仍是普通点击；超过后进入拖动，指针移动超过底栏上下边界时显示取消态。被拖条目跟随指针，跨过的条目实时让位，其他条目不会在松手前写入存储。
+- 松手时仅提交一次新顺序。底栏顺序由控制器保存的 `marks.ids` 决定，箭头和快捷键循环、悬停条目、当前项高亮及刷新后的展示都读取这份顺序；标记集合、未读提醒、浏览历史和 `+N` 隐藏项保持不变。
+- 拖到可见条目末尾时只重排这 N 个可见条目，排在隐藏后缀之前；`+N` 里的条目不能直接拖动，其后缀顺序不受影响。`HIST` 模式下不启用拖拽，也不能把未标记会话拖入底栏。
+- `Esc`、拖出底栏或触控的 `pointercancel` 会恢复原顺序且不保存；松手后的首次点击被抑制，避免拖动误打开会话。动画通过 `prefers-reduced-motion` 降级。
 
 状态只画在已标记会话的条目上，优先级从高到低：
 
@@ -66,7 +73,7 @@
 | Tag | 上一个／下一个标记会话 | `Alt+Shift+←` / `Alt+Shift+→` |
 | HIST | 浏览历史后退／前进 | 原有绑定（桌面默认 `Alt+←` / `Alt+→`） |
 
-Tag 模式按标记先后循环，包含折叠的 `+N` 条目：
+Tag 模式按当前保存的标记顺序循环（拖动后即为新顺序），包含折叠的 `+N` 条目：
 
 - 当前是某个标记会话：取它的前一项／后一项，首项往前回到末项，末项往后回到首项。
 - 当前不在任何标记会话里（例如未标记会话或插件整页）：下一个打开首项，上一个打开末项。
@@ -90,10 +97,11 @@ Tag 模式按标记先后循环，包含折叠的 `+N` 条目：
 | `src/history-panel.js` | 新增：完整历史面板控制器与 React 视图；小旗帜入口，含整页条目的图标／标题 |
 | `src/history.js` | 快照暴露完整条目与当前游标，保留后退／前进／跳转／分支裁剪与 FIFO；设置项增加外观字段 |
 | `src/hud-position.js` | 新增：按会话列实际位置测量并写入 HUD 定位变量，监听尺寸与布局变化 |
-| `src/session-marks/controller.js` | 标记列表保持插入顺序，提供当前项、活动状态与提醒派生数据；取消标记不碰历史 |
+| `src/session-marks/controller.js` | 标记列表提供当前项、活动状态与提醒派生数据；`movePinned` 保存拖动后的顺序，取消标记不碰历史 |
+| `src/session-marks/engine.js` | 纯状态操作：追加、移除及按锚点移动标记；`moveMark` 不改原对象、忽略无变化的移动 |
 | `src/session-marks/shortcuts.js` | 标记切换在首尾回绕、从整页返回当前标记会话，接入共享快捷键偏好与录制状态保护 |
 | `src/session-marks/styles.js` | Tag 条目、状态圆点／转圈、当前高亮、`+N` 当前项、模式按钮、旗标历史面板样式 |
-| `src/view.js`、`src/styles.js` | 底栏按模式选动作与提示文字；历史模式高亮；外观设置 |
+| `src/view.js`、`src/styles.js` | 底栏按模式选动作与提示文字；Tag 条目指针拖动、实时让位预览、取消与点击抑制；历史模式高亮；外观设置 |
 | `src/apply.js`、`src/locales.js`、`src/toolset/locales.js` | 组装状态源、注册视图与命令、中英文文案 |
 | `src/insets.js`、`src/storage.js`、`src/utils.js`、`src/session-marks/locales.js`、`src/session-marks/view.js` | 位置内缩、设置夹紧、文案与旧组件接线 |
 | `scripts/build.mjs` | 把三个新增模块加入零依赖单文件打包顺序 |
@@ -117,7 +125,7 @@ node scripts/build.mjs --check
 node --test tests/history.test.mjs tests/conversation.test.mjs tests/apply.test.mjs tests/insets.test.mjs tests/toolset.test.mjs tests/shortcut-preferences.test.mjs tests/context-keys.test.mjs tests/model-presets-engine.test.mjs tests/model-presets-controller.test.mjs tests/model-presets-shortcuts.test.mjs tests/caret.test.mjs tests/session-marks.test.mjs tests/shortcut-migration.test.mjs tests/model-presets-storage.test.mjs tests/model-presets-apply.test.mjs tests/package-manifest.test.mjs tests/build.test.mjs tests/hud-position.test.mjs
 ```
 
-结果：构建产物校验通过，测试 **214 项全部通过**。覆盖重点包括：Tag／HIST 持久化、两种箭头与提示随模式切换、按标记先后前后循环及回绕、隐藏 `+N` 项参与、整页插件时仍高亮标记项、当前项高亮、取消标记不删除历史、完整历史的前进分支与上限、历史模式后退／前进不变、快捷键注册与释放、底栏定位。另在本机 DSH 桌面客户端加载生成后的 `client.js`，确认 `[nav-history] ready`，并在实时 DOM 中看到 Tag 模式当前标记项带高亮与运行转圈、箭头动作为 `prev-pinned` / `next-pinned` 且 title 为当前快捷键绑定。
+结果：构建产物校验通过，测试 **219 项全部通过**。覆盖重点包括：Tag／HIST 持久化、两种箭头与提示随模式切换、按当前标记顺序前后循环及回绕、隐藏 `+N` 项参与、整页插件时仍高亮标记项、当前项高亮、取消标记不删除历史、完整历史的前进分支与上限、历史模式后退／前进不变、快捷键注册与释放、底栏定位。新增的拖动回归覆盖纯函数、左右拖动让位与持久化、松手后刷新恢复、箭头按新顺序循环、`Esc`／拖出／`pointercancel` 取消、点击抑制与 `+N` 隐藏后缀；本机实装见交付记录。
 
 建议维护者重点审阅：
 

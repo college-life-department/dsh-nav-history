@@ -955,6 +955,73 @@ function mountNavigation(runtime, harness) {
 
 const pinnedNodes = (tree) => findAll(tree, (node) => hasClass(node, 'dnh-pin'));
 const pinnedIds = (tree) => pinnedNodes(tree).map((node) => node[1]['data-session-mark']);
+const pinnedNodeFor = (tree, id) => pinnedNodes(tree).find((node) => node[1]['data-session-mark'] === id);
+const pinnedMainFor = (tree, id) => findAll(pinnedNodeFor(tree, id), (node) => hasClass(node, 'dnh-pin-main'))[0];
+const dockAction = (tree, action) => findAll(tree, (node) => node[1] && node[1]['data-dock-action'] === action)[0];
+
+/**
+ * Geometry/event doubles for the visible pins. Nothing here simulates CSS:
+ * the test supplies the same original rectangles a browser would measure.
+ */
+function pinPointerLayout(runtime, options = {}) {
+  const left = options.left ?? 100;
+  const top = options.top ?? 800;
+  const width = options.width ?? 100;
+  const gap = options.gap ?? 10;
+  const height = options.height ?? 30;
+  const nodes = pinnedNodes(runtime.tree);
+  const barTop = top - 2;
+  const barBottom = top + height + 4;
+  const barLeft = left - 8;
+  const barRight = left + nodes.length * (width + gap) + 36;
+  const elements = new Map();
+  const bar = {
+    querySelectorAll: (selector) => (selector === '.dnh-pin' ? nodes.map((node) => elements.get(node[1]['data-session-mark']).wrapper) : []),
+    getBoundingClientRect: () => ({ left: barLeft, right: barRight, top: barTop, bottom: barBottom, width: barRight - barLeft, height: barBottom - barTop }),
+  };
+  nodes.forEach((node, index) => {
+    const id = node[1]['data-session-mark'];
+    const itemLeft = left + index * (width + gap);
+    const wrapper = {
+      parentElement: bar,
+      getAttribute: (name) => (name === 'data-session-mark' ? id : null),
+      getBoundingClientRect: () => ({ left: itemLeft, right: itemLeft + width, top, bottom: top + height, width, height }),
+    };
+    const captures = [];
+    const releases = [];
+    const button = {
+      parentElement: wrapper,
+      setPointerCapture: (pointerId) => captures.push(pointerId),
+      releasePointerCapture: (pointerId) => releases.push(pointerId),
+      hasPointerCapture: (pointerId) => captures.includes(pointerId) && !releases.includes(pointerId),
+    };
+    elements.set(id, { wrapper, button, captures, releases });
+  });
+  return { elements, bar, rect: { left: barLeft, right: barRight, top: barTop, bottom: barBottom } };
+}
+
+function pinPointerEvent(layout, id, x, y, extra = {}) {
+  const button = layout.elements.get(id)?.button;
+  assert.ok(button, `no measured pin for ${id}`);
+  return {
+    currentTarget: button,
+    pointerId: 1,
+    button: 0,
+    isPrimary: true,
+    clientX: x,
+    clientY: y,
+    preventDefault() {},
+    stopPropagation() {},
+    ...extra,
+  };
+}
+
+function pinPointer(runtime, id, phase, event) {
+  const handler = pinnedMainFor(runtime.tree, id)[1][phase];
+  assert.equal(typeof handler, 'function', `pin ${id} exposes ${phase}`);
+  return handler(event);
+}
+
 const glyphOf = (node) => {
   if (findAll(node, (child) => hasClass(child, 'dnh-pin-spinner')).length > 0) return 'spinner';
   const dot = findAll(node, (child) => hasClass(child, 'dnh-pin-dot'))[0];
@@ -1053,6 +1120,198 @@ test('pinned dock follows mark order and shows waiting, running, failed, complet
     click(findAll(runtime.tree, (node) => hasClass(node, 'dnh-pin-remove'))[0]);
     assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s1', 's2', 's4']);
     assert.deepEqual(pinnedIds(runtime.tree), ['s1', 's2', 's4'], 'a removed item disappears immediately and the next pin fills in');
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('dragging a marked pin previews the move to the right and persists the dropped order', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    harness.setSessions(['s1', 's2', 's3', 's4', 's5']);
+    for (const id of ['s1', 's2', 's3', 's4', 's5']) markInMenu(harness, id);
+    mountNavigation(runtime, harness);
+    assert.deepEqual(pinnedIds(runtime.tree), ['s1', 's2', 's3'], 'only the first three saved pins are visible');
+    const originalStorage = storage.get(MARKS_STORAGE_KEY);
+    const layout = pinPointerLayout(runtime);
+    assert.equal(harness.selectionState.sessionId, 's1');
+
+    pinPointer(runtime, 's1', 'onPointerDown', pinPointerEvent(layout, 's1', 150, 812, { pointerId: 7 }));
+    assert.deepEqual(layout.elements.get('s1').captures, [7], 'the dragged chip captures its pointer');
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 153, 812, { pointerId: 7 }));
+    assert.equal(hasClass(findAll(runtime.tree, (node) => hasClass(node, 'dnh-bar'))[0], 'dnh-bar-dragging'), false,
+      'a sub-threshold wiggle does not start a drag');
+
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812, { pointerId: 7 }));
+    let root = findAll(runtime.tree, (node) => hasClass(node, 'dnh-bar'))[0];
+    assert.equal(hasClass(root, 'dnh-bar-dragging'), true);
+    assert.equal(root[1]['data-dragging'], 's1');
+    assert.deepEqual(pinnedIds(runtime.tree), ['s1', 's2', 's3'], 'preview moves with transforms before the drop');
+    assert.equal(pinnedNodeFor(runtime.tree, 's1')[1].style.transform, 'translateX(230px)');
+    assert.equal(pinnedNodeFor(runtime.tree, 's1')[1].style.transition, 'none');
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, 'translateX(-110px)', 'the sibling on the way yields one full slot');
+    assert.equal(pinnedNodeFor(runtime.tree, 's3')[1].style.transform, 'translateX(-110px)');
+    assert.equal(hasClass(pinnedNodeFor(runtime.tree, 's1'), 'dnh-pin-dragging'), true);
+    assert.equal(storage.get(MARKS_STORAGE_KEY), originalStorage, 'preview never writes the saved order');
+
+    // Moving back before the first sibling clears their preview displacement.
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 250, 812, { pointerId: 7 }));
+    assert.equal(pinnedNodeFor(runtime.tree, 's1')[1].style.transform, 'translateX(100px)');
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, undefined);
+    assert.equal(pinnedNodeFor(runtime.tree, 's3')[1].style.transform, undefined);
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812, { pointerId: 7 }));
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, 'translateX(-110px)');
+    pinPointer(runtime, 's1', 'onPointerUp', pinPointerEvent(layout, 's1', 380, 812, { pointerId: 7 }));
+    assert.deepEqual(layout.elements.get('s1').releases, [7]);
+    assert.deepEqual(pinnedIds(runtime.tree), ['s2', 's3', 's1']);
+    assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s2', 's3', 's1', 's4', 's5'],
+      'the new pin order persists and hidden pins keep their suffix order');
+    assert.deepEqual(pinnedNodes(runtime.tree).map((node) => node[1].style?.transform), [undefined, undefined, undefined]);
+    root = findAll(runtime.tree, (node) => hasClass(node, 'dnh-bar'))[0];
+    assert.equal(hasClass(root, 'dnh-bar-dragging'), false);
+    assert.equal(root[1]['data-dragging'], undefined);
+
+    click(findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-btn'))[0]);
+    assert.deepEqual(findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-row')).map((node) => node[1]['data-session-mark']), ['s4', 's5']);
+    assert.equal(findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-main'))[0][1].onPointerDown, undefined,
+      'pins folded into +N are not oversized draggable rows');
+
+    // The synthetic click after a drag is swallowed once; the next normal click still opens a pin.
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's1', 'the trailing click after a drop does not open a conversation');
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's2');
+
+    // The arrows and their shortcuts follow the new saved order (including wrap-around).
+    click(dockAction(runtime.tree, 'next-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's3');
+    click(dockAction(runtime.tree, 'prev-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's2');
+    click(dockAction(runtime.tree, 'next-pinned'));
+    click(dockAction(runtime.tree, 'next-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's1', 'moving the pin to the right makes it follow s3 in cycle order');
+
+    runtime.unmount();
+    const remounted = createHookRuntime();
+    const harnessAgain = applyBundle(undefined, remounted.React);
+    try {
+      harnessAgain.setSessions(['s1', 's2', 's3', 's4', 's5']);
+      mountNavigation(remounted, harnessAgain);
+      assert.deepEqual(pinnedIds(remounted.tree), ['s2', 's3', 's1'], 'a fresh mount restores the dragged dock order');
+      assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s2', 's3', 's1', 's4', 's5']);
+    } finally {
+      remounted.unmount();
+    }
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('dragging a marked pin to the left moves it to the front and shifts the passed pins right', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    harness.setSessions(['s1', 's2', 's3', 's4']);
+    for (const id of ['s1', 's2', 's3', 's4']) markInMenu(harness, id);
+    mountNavigation(runtime, harness);
+    const layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's3', 'onPointerDown', pinPointerEvent(layout, 's3', 370, 812));
+    pinPointer(runtime, 's3', 'onPointerMove', pinPointerEvent(layout, 's3', 120, 812));
+    assert.equal(pinnedNodeFor(runtime.tree, 's3')[1].style.transform, 'translateX(-250px)');
+    assert.equal(pinnedNodeFor(runtime.tree, 's1')[1].style.transform, 'translateX(110px)');
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, 'translateX(110px)');
+    assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s1', 's2', 's3', 's4']);
+    pinPointer(runtime, 's3', 'onPointerUp', pinPointerEvent(layout, 's3', 120, 812));
+    assert.deepEqual(pinnedIds(runtime.tree), ['s3', 's1', 's2']);
+    assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s3', 's1', 's2', 's4'], 'the hidden suffix stays put');
+    click(dockAction(runtime.tree, 'prev-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's3', 'the former last visible pin is now first in cycle order');
+    click(dockAction(runtime.tree, 'next-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's1');
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('Escape, leaving the bar, and pointer cancellation restore the original pin order without saving', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    harness.setSessions(['s1', 's2', 's3', 's4']);
+    for (const id of ['s1', 's2', 's3', 's4']) markInMenu(harness, id);
+    mountNavigation(runtime, harness);
+    const saved = storage.get(MARKS_STORAGE_KEY);
+    const rootNode = () => findAll(runtime.tree, (node) => hasClass(node, 'dnh-bar'))[0];
+
+    let layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's1', 'onPointerDown', pinPointerEvent(layout, 's1', 150, 812));
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812));
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, 'translateX(-110px)');
+    assert.equal(documentStub.listenerCount('keydown'), 1, 'Escape is observed while a drag is active');
+    documentStub.dispatch('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), false);
+    assert.deepEqual(pinnedNodes(runtime.tree).map((node) => node[1].style?.transform), [undefined, undefined, undefined]);
+    assert.deepEqual(JSON.parse(storage.get(MARKS_STORAGE_KEY)).ids, ['s1', 's2', 's3', 's4']);
+    assert.equal(storage.get(MARKS_STORAGE_KEY), saved);
+    assert.deepEqual(layout.elements.get('s1').releases, [1]);
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812));
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), false, 'movement after Escape is ignored until a new press');
+    pinPointer(runtime, 's1', 'onPointerUp', pinPointerEvent(layout, 's1', 380, 812));
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's1', 'the click trailing an Escape-cancelled drag is swallowed');
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's2');
+
+    layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's1', 'onPointerDown', pinPointerEvent(layout, 's1', 150, 812));
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 780));
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), true);
+    assert.equal(hasClass(rootNode(), 'dnh-bar-drag-cancel'), true);
+    assert.equal(rootNode()[1]['data-drag-cancel'], 'true');
+    assert.equal(hasClass(pinnedNodeFor(runtime.tree, 's1'), 'dnh-pin-drag-cancel'), true);
+    assert.equal(pinnedNodeFor(runtime.tree, 's2')[1].style.transform, undefined, 'siblings return to their slots when the drag leaves the bar');
+    pinPointer(runtime, 's1', 'onPointerUp', pinPointerEvent(layout, 's1', 380, 780));
+    assert.deepEqual(pinnedIds(runtime.tree), ['s1', 's2', 's3']);
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), false);
+    assert.equal(storage.get(MARKS_STORAGE_KEY), saved);
+    click(pinnedMainFor(runtime.tree, 's3'));
+    assert.equal(harness.selectionState.sessionId, 's2', 'releasing outside never opens a conversation either');
+    click(pinnedMainFor(runtime.tree, 's3'));
+    assert.equal(harness.selectionState.sessionId, 's3');
+
+    layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's1', 'onPointerDown', pinPointerEvent(layout, 's1', 150, 812));
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812));
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), true);
+    pinPointer(runtime, 's1', 'onPointerCancel', pinPointerEvent(layout, 's1', 380, 812));
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), false);
+    assert.deepEqual(pinnedNodes(runtime.tree).map((node) => node[1].style?.transform), [undefined, undefined, undefined]);
+    assert.equal(storage.get(MARKS_STORAGE_KEY), saved);
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's3');
+    click(pinnedMainFor(runtime.tree, 's2'));
+    assert.equal(harness.selectionState.sessionId, 's2');
+
+    // A plain press/release without crossing the drag threshold is still a click.
+    layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's3', 'onPointerDown', pinPointerEvent(layout, 's3', 370, 812));
+    pinPointer(runtime, 's3', 'onPointerUp', pinPointerEvent(layout, 's3', 370, 812));
+    click(pinnedMainFor(runtime.tree, 's3'));
+    assert.equal(harness.selectionState.sessionId, 's3');
+    assert.equal(storage.get(MARKS_STORAGE_KEY), saved);
+
+    // Secondary-button presses are not drags and do not poison the next click.
+    layout = pinPointerLayout(runtime);
+    pinPointer(runtime, 's1', 'onPointerDown', pinPointerEvent(layout, 's1', 150, 812, { button: 2 }));
+    assert.deepEqual(layout.elements.get('s1').captures, []);
+    pinPointer(runtime, 's1', 'onPointerMove', pinPointerEvent(layout, 's1', 380, 812));
+    assert.equal(hasClass(rootNode(), 'dnh-bar-dragging'), false);
+    click(pinnedMainFor(runtime.tree, 's1'));
+    assert.equal(harness.selectionState.sessionId, 's1');
   } finally {
     runtime.unmount();
   }

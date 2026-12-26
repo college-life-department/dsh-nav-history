@@ -1,9 +1,8 @@
 /**
- * Pure mark-list logic. Mark order is not stored as a user-visible order:
- * sessions are visited in the sidebar's session-list order so jumps follow the
- * list the user actually sees. Mark ids absent from the current list are kept
- * at the end, preserving their mark order, so a temporarily missing session is
- * not silently forgotten.
+ * Pure mark-list logic. `state.ids` is the saved order of the pinned-session
+ * dock: new marks append, and dragging a pinned chip may move its id. The
+ * sidebar and picker have their own host-list ordering; absent marks stay at
+ * the end of `state.ids` so a temporarily missing session is not forgotten.
  */
 import { SM_MAX_MARKS, SM_PAGE_KEYS, SM_PAGE_SIZE, SM_VERSION } from './constants.js';
 
@@ -60,6 +59,28 @@ function removeMark(state, sessionId) {
   const id = String(sessionId);
   if (!hasMark(state, id)) return state;
   return { ...state, ids: state.ids.filter((entry) => entry !== id) };
+}
+
+/**
+ * Move a saved pin immediately before another saved pin, or to the end when
+ * no valid anchor is supplied. Returns the same state for no-op/invalid moves.
+ */
+function moveMark(state, sessionId, beforeSessionId = null) {
+  if (!state || !Array.isArray(state.ids)) return state;
+  const id = String(sessionId);
+  if (!state.ids.includes(id)) return state;
+  const remaining = state.ids.filter((entry) => entry !== id);
+  let insertAt = remaining.length;
+  if (beforeSessionId !== null && beforeSessionId !== undefined && beforeSessionId !== '') {
+    const before = String(beforeSessionId);
+    if (before === id) return state;
+    const index = remaining.indexOf(before);
+    if (index < 0) return state;
+    insertAt = index;
+  }
+  const ids = [...remaining.slice(0, insertAt), id, ...remaining.slice(insertAt)];
+  if (ids.every((entry, index) => entry === state.ids[index])) return state;
+  return { ...state, ids };
 }
 
 function toggleMark(state, sessionId) {
@@ -213,6 +234,7 @@ export {
   clearMarks,
   hasMark,
   markEmptyState,
+  moveMark,
   movePickerPageIndex,
   nextMarkedId,
   normalizeMarkState,

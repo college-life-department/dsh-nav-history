@@ -7,6 +7,7 @@ import {
   clampPageWindowStart,
   clearMarks,
   hasMark,
+  moveMark,
   movePickerPageIndex,
   nextMarkedId,
   normalizeMarkState,
@@ -62,6 +63,36 @@ test('mark list operations never mutate the input', () => {
   assert.deepEqual(toggleMark(one, 's1').ids, []);
   const many = addMark(addMark(one, 's2'), 's3');
   assert.deepEqual(clearMarks(many).ids, []);
+});
+
+test('moveMark reorders saved pins by anchor, appends at the end, and ignores no-ops', () => {
+  const base = { ...normalizeMarkState({ ids: ['s1', 's2', 's3', 's4'] }), anchor: 'top' };
+  const snapshot = JSON.stringify(base);
+  assert.deepEqual(moveMark(base, 's1', 's3').ids, ['s2', 's1', 's3', 's4']);
+  assert.deepEqual(moveMark(base, 's4', 's2').ids, ['s1', 's4', 's2', 's3']);
+  assert.deepEqual(moveMark(base, 's3', 's1').ids, ['s3', 's1', 's2', 's4']);
+  assert.deepEqual(moveMark(base, 's2', null).ids, ['s1', 's3', 's4', 's2']);
+  assert.deepEqual(moveMark(base, 's2').ids, ['s1', 's3', 's4', 's2']);
+  assert.deepEqual(moveMark(base, 's2', '').ids, ['s1', 's3', 's4', 's2']);
+  assert.equal(moveMark(base, 'missing', 's2'), base);
+  assert.equal(moveMark(base, 's1', 'missing'), base);
+  assert.equal(moveMark(base, 's1', 's1'), base);
+  assert.equal(moveMark(base, 's1', 's2'), base);
+  assert.equal(moveMark(base, 's4', null), base);
+  assert.equal(moveMark(null, 's1', 's2'), null);
+  const moved = moveMark(base, 's1', 's3');
+  assert.equal(moved.anchor, 'top');
+  assert.equal(JSON.stringify(base), snapshot);
+  assert.equal(JSON.stringify(moveMark(moved, 's1', 's2').ids), JSON.stringify(base.ids));
+  assert.deepEqual(removeMark(moved, 's1').ids, ['s2', 's3', 's4']);
+  assert.deepEqual(addMark(moved, 's1').ids, ['s2', 's1', 's3', 's4']);
+  assert.deepEqual(normalizeMarkState(moved).ids, ['s2', 's1', 's3', 's4']);
+});
+
+test('moveMark keeps absent saved marks at the end when moving a listed pin', () => {
+  const state = normalizeMarkState({ ids: ['s1', 'missing', 's2', 's3'] });
+  assert.deepEqual(moveMark(state, 's1', 's2').ids, ['missing', 's1', 's2', 's3']);
+  assert.deepEqual(moveMark(state, 's3', 's1').ids, ['s3', 's1', 'missing', 's2']);
 });
 
 test('orderMarkedSessions follows the session-list order and keeps missing marks', () => {

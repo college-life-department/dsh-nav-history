@@ -11,6 +11,7 @@ import {
   addMark,
   clearMarks,
   hasMark,
+  moveMark,
   movePickerPageIndex,
   nextMarkedId,
   orderMarkedSessions,
@@ -547,9 +548,10 @@ function createSessionMarks(options) {
   }
 
   /**
-   * Marked conversations in the order they were marked, each with the live
-   * row facts reduced to its bottom-bar state. Unlike `entries()`, which the
-   * sidebar-facing tools keep in workspace order, this list never re-sorts.
+   * Marked conversations in their saved dock order (new marks append, drag
+   * moves reorder), each with the live row facts reduced to its bar state.
+   * Unlike `entries()`, which the sidebar-facing tools keep in workspace
+   * order, this list never re-sorts by the host session list.
    */
   function pinnedEntries() {
     const ready = catalogReady();
@@ -612,6 +614,18 @@ function createSessionMarks(options) {
     persist();
     publish();
     return marked;
+  }
+
+  /** Reorder the saved pins; `beforeSessionId` null appends to the saved list. */
+  function movePinned(sessionId, beforeSessionId = null) {
+    if (typeof sessionId !== 'string' || sessionId === '') return false;
+    if (beforeSessionId !== null && beforeSessionId !== undefined && typeof beforeSessionId !== 'string') return false;
+    const next = moveMark(state, sessionId, beforeSessionId);
+    if (next === state) return false;
+    state = next;
+    persist();
+    publish();
+    return true;
   }
 
   function clear() {
@@ -887,6 +901,7 @@ function createSessionMarks(options) {
     workspaceIdOf,
     isMarked,
     toggle,
+    movePinned,
     clear,
     setShowRowButton,
     showRowButton: () => state.showRowButton !== false,

@@ -128,6 +128,30 @@ const CSS = `
     gap: 5px;
     max-width: 100%;
     padding: 4px 26px 4px 8px;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  .dnh-bar-dragging .dnh-pin {
+    transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .dnh-bar-dragging .dnh-pin-main,
+  .dnh-bar-dragging .dnh-pin-remove {
+    cursor: grabbing;
+  }
+  .dnh-pin.dnh-pin-dragging .dnh-pin-main {
+    border-color: var(--dsw-alias-border-l2);
+    background: var(--dsw-alias-bg-layer-2);
+    color: var(--dsw-alias-label-primary);
+    box-shadow: 0 3px 10px var(--dsw-alias-bg-layer-3, rgba(0, 0, 0, 0.28));
+  }
+  .dnh-pin.dnh-pin-drag-cancel .dnh-pin-main {
+    border-style: dashed;
+    opacity: 0.52;
+    box-shadow: none;
+  }
+  .dnh-pin.dnh-pin-dragging .dnh-pin-remove {
+    opacity: 0;
+    pointer-events: none;
   }
   .dnh-pin-title {
     min-width: 0;
@@ -174,6 +198,7 @@ const CSS = `
   }
   @media (prefers-reduced-motion: reduce) {
     .dnh-pin-spinner { animation: none; }
+    .dnh-bar-dragging .dnh-pin { transition: none; }
   }
   .dnh-pin-remove {
     appearance: none;

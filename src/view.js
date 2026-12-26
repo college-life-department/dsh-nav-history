@@ -22,6 +22,48 @@ import { settingsSection, settingsField } from './toolset/settings.js';
 import { shortcutKeyText, useShortcutEditor } from './toolset/shortcut-editor.js';
 import { SM_NEXT_PINNED_ID, SM_PREV_PINNED_ID } from './session-marks/constants.js';
 
+const PIN_DRAG_SLOP = 4;
+
+/** Whether a pointer is still over the captured bar rectangle (edges count). */
+function pinPointInside(rect, x, y) {
+  return Boolean(rect) &&
+    Number.isFinite(x) && Number.isFinite(y) &&
+    x >= rect.left && x <= rect.right &&
+    y >= rect.top && y <= rect.bottom;
+}
+
+/**
+ * Final pin index for a horizontal drag. The dragged chip keeps its original
+ * width and travels by `dx`; it moves past each sibling whose centre it passes.
+ */
+function pinDropIndex(rects, fromIndex, dx) {
+  if (!Array.isArray(rects) || rects.length === 0) return 0;
+  const originIndex = Math.max(0, Math.min(fromIndex, rects.length - 1));
+  const origin = rects[originIndex];
+  if (!origin || !Number.isFinite(origin.left) || !Number.isFinite(origin.width) || !Number.isFinite(dx)) return originIndex;
+  const draggedCentre = origin.left + origin.width / 2 + dx;
+  let target = 0;
+  for (let index = 0; index < rects.length; index += 1) {
+    if (index === originIndex) continue;
+    const rect = rects[index];
+    if (rect && Number.isFinite(rect.left) && Number.isFinite(rect.width) && rect.left + rect.width / 2 < draggedCentre) target += 1;
+  }
+  return target;
+}
+
+/** Release a captured pointer if the browser (or a test double) still holds it. */
+function releasePinCapture(current) {
+  try {
+    const button = current && current.button;
+    const pointerId = current && current.pointerId;
+    if (!button || typeof button.releasePointerCapture !== 'function' || pointerId === undefined || pointerId === null) return;
+    const held = typeof button.hasPointerCapture === 'function' ? button.hasPointerCapture(pointerId) : true;
+    if (held) button.releasePointerCapture(pointerId);
+  } catch (error) {
+    // Capture is an enhancement: a detached/unavailable pointer must not block cancel.
+  }
+}
+
 export function createBasicSettings(React, t) {
   const h = React.createElement;
   return function BasicSettings(props) {
@@ -270,6 +312,33 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
     const [historyDock, setHistoryDock] = React.useState(() => (barMode ? barMode.isHistory() : false));
     const [menuOpen, setMenuOpen] = React.useState(false);
     const menuButtonRef = React.useRef(null);
+    const [dragPreview, setDragPreview] = React.useState(null);
+    const dragRef = React.useRef(null);
+    const suppressClickRef = React.useRef(false);
+    const suppressTimerRef = React.useRef(null);
+    const resetPinClickSuppression = () => {
+      if (suppressTimerRef.current !== null) {
+        clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+      suppressClickRef.current = false;
+    };
+    const armPinClickSuppression = () => {
+      suppressClickRef.current = true;
+      if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = setTimeout(() => {
+        suppressClickRef.current = false;
+        suppressTimerRef.current = null;
+      }, 0);
+    };
+    const cancelPinDrag = () => {
+      const current = dragRef.current;
+      if (!current) return;
+      dragRef.current = null;
+      releasePinCapture(current);
+      armPinClickSuppression();
+      setDragPreview(null);
+    };
     React.useEffect(() => {
       let alive = true;
       const refresh = () => {
@@ -332,6 +401,26 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         document.removeEventListener('keydown', escape, true);
       };
     }, [menuOpen]);
+    const hasDragPreview = dragPreview !== null;
+    React.useEffect(() => {
+      if (!hasDragPreview || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+      const escape = (event) => {
+        if (!event || event.key !== 'Escape') return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        cancelPinDrag();
+      };
+      document.addEventListener('keydown', escape, true);
+      return () => document.removeEventListener('keydown', escape, true);
+    }, [hasDragPreview]);
+    React.useEffect(() => () => {
+      dragRef.current = null;
+      if (suppressTimerRef.current !== null) {
+        clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+      suppressClickRef.current = false;
+    }, []);
 
     if (!enabled) return null;
 
@@ -428,27 +517,177 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       marks.toggle(sessionId);
       setMenuOpen(false);
     };
+    const clickPinned = (sessionId) => {
+      if (suppressClickRef.current) {
+        resetPinClickSuppression();
+        return;
+      }
+      if (dragRef.current) return;
+      openPinned(sessionId);
+    };
+    const beginPinPointerDrag = (event, entry) => {
+      if (!event || dragRef.current) return;
+      if (event.button !== 0 || event.isPrimary === false) return;
+      const button = event.currentTarget;
+      const wrapper = button && button.parentElement;
+      const bar = wrapper && wrapper.parentElement;
+      if (!button || !wrapper || !bar) return;
+      const visibleNow = pinned.slice(0, Math.max(1, snapshot.maxVisible));
+      const orderIds = visibleNow.map((item) => item.sessionId);
+      const fromIndex = orderIds.indexOf(entry.sessionId);
+      if (fromIndex < 0) return;
+      let nodes = [];
+      try {
+        nodes = typeof bar.querySelectorAll === 'function' ? Array.from(bar.querySelectorAll('.dnh-pin')) : [];
+      } catch (error) {
+        return;
+      }
+      if (nodes.length !== visibleNow.length) return;
+      const rects = [];
+      for (let index = 0; index < nodes.length; index += 1) {
+        const node = nodes[index];
+        try {
+          const nodeId = typeof node.getAttribute === 'function' ? node.getAttribute('data-session-mark') : null;
+          if (nodeId !== orderIds[index]) return;
+          const rect = node.getBoundingClientRect();
+          if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.width) || rect.width <= 0) return;
+          rects.push({ left: rect.left, width: rect.width });
+        } catch (error) {
+          return;
+        }
+      }
+      let barRect;
+      try {
+        const raw = bar.getBoundingClientRect();
+        barRect = raw && { left: raw.left, right: raw.right, top: raw.top, bottom: raw.bottom };
+      } catch (error) {
+        return;
+      }
+      if (!barRect || !Number.isFinite(barRect.left) || !Number.isFinite(barRect.right) || !Number.isFinite(barRect.top) || !Number.isFinite(barRect.bottom)) return;
+      const gap = rects.length > 1 ? Math.max(0, rects[1].left - (rects[0].left + rects[0].width)) : 0;
+      resetPinClickSuppression();
+      dragRef.current = {
+        pointerId: event.pointerId,
+        sessionId: entry.sessionId,
+        fromIndex,
+        orderIds,
+        rects,
+        barRect,
+        shift: rects[fromIndex].width + gap,
+        button,
+        startX: Number(event.clientX) || 0,
+        startY: Number(event.clientY) || 0,
+        dx: 0,
+        targetIndex: fromIndex,
+        active: false,
+        cancel: false,
+      };
+      try {
+        if (typeof button.setPointerCapture === 'function' && event.pointerId !== undefined && event.pointerId !== null) button.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // React's move/up handlers still cover pointer events delivered over the chip.
+      }
+      setMenuOpen(false);
+    };
+    const movePinPointerDrag = (event) => {
+      const current = dragRef.current;
+      if (!current || !event) return;
+      if (event.pointerId !== undefined && event.pointerId !== null && event.pointerId !== current.pointerId) return;
+      const x = Number(event.clientX);
+      if (!Number.isFinite(x)) return;
+      const rawY = Number(event.clientY);
+      const y = Number.isFinite(rawY) ? rawY : current.startY;
+      const dx = x - current.startX;
+      const dy = y - current.startY;
+      if (!current.active) {
+        if (Math.abs(dx) < PIN_DRAG_SLOP && Math.abs(dy) < PIN_DRAG_SLOP) return;
+        current.active = true;
+      }
+      event.preventDefault?.();
+      const cancel = !pinPointInside(current.barRect, x, y);
+      const targetIndex = cancel ? current.fromIndex : pinDropIndex(current.rects, current.fromIndex, dx);
+      current.dx = dx;
+      current.targetIndex = targetIndex;
+      current.cancel = cancel;
+      setDragPreview({
+        sessionId: current.sessionId,
+        fromIndex: current.fromIndex,
+        targetIndex,
+        dx,
+        shift: current.shift,
+        orderIds: current.orderIds,
+        cancel,
+      });
+    };
+    const finishPinPointerDrag = (event, cancelled) => {
+      const current = dragRef.current;
+      if (!current || !event) return;
+      if (event.pointerId !== undefined && event.pointerId !== null && event.pointerId !== current.pointerId) return;
+      dragRef.current = null;
+      releasePinCapture(current);
+      if (current.active || cancelled) armPinClickSuppression();
+      setDragPreview(null);
+      if (cancelled || !current.active) return;
+      const x = Number(event.clientX);
+      const y = Number(event.clientY);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !pinPointInside(current.barRect, x, y)) return;
+      const visibleNow = pinned.slice(0, Math.max(1, snapshot.maxVisible));
+      if (visibleNow.length !== current.orderIds.length) return;
+      if (!visibleNow.every((item, index) => item.sessionId === current.orderIds[index])) return;
+      const target = pinDropIndex(current.rects, current.fromIndex, x - current.startX);
+      if (target === current.fromIndex) return;
+      const remaining = current.orderIds.filter((id) => id !== current.sessionId);
+      if (remaining.length !== visibleNow.length - 1) return;
+      const beforeId = target < remaining.length
+        ? remaining[target]
+        : (pinned[visibleNow.length]?.sessionId ?? null);
+      if (typeof marks.movePinned === 'function') marks.movePinned(current.sessionId, beforeId);
+    };
 
     // Marked-session docking belongs to the session-marks tool. If that tool
     // is off, pinnedDock is false and the bar (and its arrows) use history.
+    let activeDrag = null;
     if (pinnedDock) {
       const list = pinned;
       const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
       const hidden = list.slice(visible.length);
+      activeDrag = dragPreview && dragPreview.orderIds.length === visible.length &&
+        dragPreview.orderIds.every((id, index) => id === visible[index].sessionId)
+        ? dragPreview
+        : null;
       if (list.length === 0) {
         children.push(h('span', { key: 'pin-empty', className: 'dnh-pin-empty' }, pinT('pin.empty')));
       }
-      for (const entry of visible) {
+      for (let index = 0; index < visible.length; index += 1) {
+        const entry = visible[index];
         const label = pinLabel(entry);
         const accessibleName = statusTitle(entry);
         const active = snapshot.sessionId === entry.sessionId;
+        const dragging = Boolean(activeDrag && activeDrag.sessionId === entry.sessionId);
+        let pinClass = `dnh-pin${active ? ' dnh-pin-active' : ''}`;
+        let pinStyle = { maxWidth: `${snapshot.entryWidth}px` };
+        if (activeDrag) {
+          if (dragging) {
+            pinClass += ` dnh-pin-dragging${activeDrag.cancel ? ' dnh-pin-drag-cancel' : ''}`;
+            pinStyle = { ...pinStyle, transform: `translateX(${activeDrag.dx}px)`, zIndex: 6, transition: 'none' };
+          } else if (!activeDrag.cancel) {
+            let shift = 0;
+            if (activeDrag.targetIndex > activeDrag.fromIndex && index > activeDrag.fromIndex && index <= activeDrag.targetIndex) shift = -activeDrag.shift;
+            else if (activeDrag.targetIndex < activeDrag.fromIndex && index >= activeDrag.targetIndex && index < activeDrag.fromIndex) shift = activeDrag.shift;
+            if (shift !== 0) {
+              pinClass += ' dnh-pin-shifting';
+              pinStyle = { ...pinStyle, transform: `translateX(${shift}px)` };
+            }
+          }
+        }
         children.push(h('div', {
           key: `pin-${entry.sessionId}`,
-          className: `dnh-pin${active ? ' dnh-pin-active' : ''}`,
-          style: { maxWidth: `${snapshot.entryWidth}px` },
+          className: pinClass,
+          style: pinStyle,
           'data-session-mark': entry.sessionId,
           'data-state': entry.status,
           'data-active': active ? 'true' : undefined,
+          'data-dragging': dragging ? 'true' : undefined,
         },
           h('button', {
             type: 'button',
@@ -457,7 +696,11 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
             'aria-label': accessibleName,
             'aria-current': active ? 'page' : undefined,
             'data-session-id': entry.sessionId,
-            onClick: () => openPinned(entry.sessionId),
+            onPointerDown: (event) => beginPinPointerDrag(event, entry),
+            onPointerMove: movePinPointerDrag,
+            onPointerUp: (event) => finishPinPointerDrag(event, false),
+            onPointerCancel: (event) => finishPinPointerDrag(event, true),
+            onClick: () => clickPinned(entry.sessionId),
           },
             pinIcon(entry.status, 'state'),
             h('span', { className: 'dnh-pin-title' }, label),
@@ -574,10 +817,12 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
     return h(
       'div',
       {
-        className: 'dnh-bar',
+        className: `dnh-bar${activeDrag ? ' dnh-bar-dragging' : ''}${activeDrag && activeDrag.cancel ? ' dnh-bar-drag-cancel' : ''}`,
         role: 'toolbar',
         'aria-label': t('bar'),
         'data-dsh-nav-history': 'bar',
+        'data-dragging': activeDrag ? activeDrag.sessionId : undefined,
+        'data-drag-cancel': activeDrag && activeDrag.cancel ? 'true' : undefined,
         style: {
           '--dnh-bar-height': `${snapshot.barHeight}px`,
           '--dnh-bar-font-size': `${snapshot.barFontSize}px`,

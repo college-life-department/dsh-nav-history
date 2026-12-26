@@ -12,6 +12,7 @@ export const SM_PAGE_KEYS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
 
 export const SM_TOGGLE_ID = 'nav-history.marks.toggle';
 export const SM_ATTENTION_ID = 'nav-history.marks.attention';
-export const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID];
+export const SM_BAR_MODE_ID = 'nav-history.marks.bar-mode';
+export const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID, SM_BAR_MODE_ID];
 export const SM_REGIONS = ['page', 'editable'];
 export const SM_TOAST_MS = 1800;

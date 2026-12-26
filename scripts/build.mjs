@@ -40,6 +40,7 @@ const MODULES = [
   'src/shortcut-migration.js',
   'src/shortcuts.js',
   'src/insets.js',
+  'src/hud-position.js',
   'src/view.js',
   'src/model-presets/constants.js',
   'src/basic/composer-focus.js',

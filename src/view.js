@@ -1,9 +1,17 @@
 import {
+  BAR_FONT_SIZE_STEP,
+  BAR_HEIGHT_STEP,
   COMMAND_IDS,
+  DEFAULT_BAR_FONT_SIZE,
+  DEFAULT_BAR_HEIGHT,
   DEFAULT_ENTRY_WIDTH,
   DEFAULT_VISIBLE,
+  MAX_BAR_FONT_SIZE,
+  MAX_BAR_HEIGHT,
   MAX_ENTRY_WIDTH,
   MAX_VISIBLE,
+  MIN_BAR_FONT_SIZE,
+  MIN_BAR_HEIGHT,
   MIN_ENTRY_WIDTH,
   MIN_VISIBLE,
   WIDTH_STEP,
@@ -43,12 +51,16 @@ function createNavHistorySettings(React, controller, fallbackT) {
     const editor = useShortcutEditor(React, props?.shortcutPreferences, props?.shortcutDisabledHint, t);
     const [maxVisible, setMaxVisible] = React.useState(controller.getMaxVisible());
     const [entryWidth, setEntryWidth] = React.useState(controller.getEntryWidth());
+    const [barHeight, setBarHeight] = React.useState(controller.getBarHeight());
+    const [barFontSize, setBarFontSize] = React.useState(controller.getBarFontSize());
     React.useEffect(() => {
       let alive = true;
       const sync = () => {
         if (!alive) return;
         setMaxVisible(controller.getMaxVisible());
         setEntryWidth(controller.getEntryWidth());
+        setBarHeight(controller.getBarHeight());
+        setBarFontSize(controller.getBarFontSize());
       };
       const off = controller.subscribe(sync);
       sync();
@@ -105,6 +117,38 @@ function createNavHistorySettings(React, controller, fallbackT) {
       h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, widthValue),
     );
 
+    const heightLabel = t('config.barHeight');
+    const heightValue = formatText(t, 'config.heightValue', { height: barHeight });
+    const heightControl = h('div', { className: 'dnh-cfg-width' },
+      h('input', {
+        type: 'range',
+        min: MIN_BAR_HEIGHT,
+        max: MAX_BAR_HEIGHT,
+        step: BAR_HEIGHT_STEP,
+        value: barHeight,
+        'aria-label': heightLabel,
+        'aria-valuetext': heightValue,
+        onChange: (event) => controller.setBarHeight(Number(event.target.value)),
+      }),
+      h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, heightValue),
+    );
+
+    const fontSizeLabel = t('config.barFontSize');
+    const fontSizeValue = formatText(t, 'config.fontValue', { size: barFontSize });
+    const fontSizeControl = h('div', { className: 'dnh-cfg-width' },
+      h('input', {
+        type: 'range',
+        min: MIN_BAR_FONT_SIZE,
+        max: MAX_BAR_FONT_SIZE,
+        step: BAR_FONT_SIZE_STEP,
+        value: barFontSize,
+        'aria-label': fontSizeLabel,
+        'aria-valuetext': fontSizeValue,
+        onChange: (event) => controller.setBarFontSize(Number(event.target.value)),
+      }),
+      h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, fontSizeValue),
+    );
+
     return h('div', {
       className: 'dnt-settings',
       'data-dsh-nav-history-config': '',
@@ -114,6 +158,10 @@ function createNavHistorySettings(React, controller, fallbackT) {
         settingsField(h, 'maxVisible', visibleLabel, t('config.hint'), visibleControl),
         settingsField(h, 'entryWidth', widthLabel,
           formatText(t, 'config.widthHint', { min: MIN_ENTRY_WIDTH, max: MAX_ENTRY_WIDTH }), widthControl),
+        settingsField(h, 'barHeight', heightLabel,
+          formatText(t, 'config.heightHint', { min: MIN_BAR_HEIGHT, max: MAX_BAR_HEIGHT }), heightControl),
+        settingsField(h, 'barFontSize', fontSizeLabel,
+          formatText(t, 'config.fontHint', { min: MIN_BAR_FONT_SIZE, max: MAX_BAR_FONT_SIZE }), fontSizeControl),
         h('div', { className: 'dnt-actions' },
           h('button', {
             type: 'button',
@@ -121,6 +169,8 @@ function createNavHistorySettings(React, controller, fallbackT) {
             onClick: () => {
               controller.setMaxVisible(DEFAULT_VISIBLE);
               controller.setEntryWidth(DEFAULT_ENTRY_WIDTH);
+              controller.setBarHeight(DEFAULT_BAR_HEIGHT);
+              controller.setBarFontSize(DEFAULT_BAR_FONT_SIZE);
             },
           }, t('config.reset')),
         ),
@@ -501,6 +551,10 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         role: 'toolbar',
         'aria-label': t('bar'),
         'data-dsh-nav-history': 'bar',
+        style: {
+          '--dnh-bar-height': `${snapshot.barHeight}px`,
+          '--dnh-bar-font-size': `${snapshot.barFontSize}px`,
+        },
         ref: attachBar,
       },
       ...children,

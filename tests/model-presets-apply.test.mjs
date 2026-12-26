@@ -1342,6 +1342,107 @@ test('the HUD mode button switches between pinned conversations and history, and
   }
 });
 
+test('the bottom bar mode shortcut toggles both displays through the real runtime', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    markInMenu(harness, 's2', 'Two');
+    mountNavigation(runtime, harness);
+    const nav = harness.bundleWindow.__dshNavHistory;
+    const mode = () => findAll(runtime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0];
+    const barMode = shortcut(harness, 'nav-history.marks.bar-mode');
+    assert.equal(barMode.label(), 'Nav History: shortcut.barMode');
+    assert.equal(barMode.defaults['desktop:windows'].code, 'KeyB');
+    assert.equal(mode()[1]['data-bar-mode'], 'pinned');
+    assert.deepEqual(pinnedIds(runtime.tree), ['s2']);
+
+    assert.equal(barMode.resolve({ region: 'page' }).status, 'handled');
+    barMode.resolve({ region: 'page' }).run();
+    assert.equal(storage.get(BAR_MODE_STORAGE_KEY), 'history');
+    assert.equal(mode()[1]['data-bar-mode'], 'history');
+    assert.deepEqual(pinnedIds(runtime.tree), []);
+    assert.ok(findAll(runtime.tree, (node) => hasClass(node, 'dnh-item') || hasClass(node, 'dnh-loc')).length > 0);
+    assert.equal(nav.historyPanel(), false, 'switching displays does not open the history panel');
+
+    barMode.resolve({ region: 'page' }).run();
+    assert.equal(storage.get(BAR_MODE_STORAGE_KEY), 'pinned');
+    assert.equal(mode()[1]['data-bar-mode'], 'pinned');
+    assert.deepEqual(pinnedIds(runtime.tree), ['s2']);
+    assert.equal(shortcut(harness, 'nav-history.marks.toggle').defaults['desktop:windows'].code, 'KeyS',
+      'the existing marking shortcut keeps its own default');
+    assert.equal(shortcut(harness, 'nav-history.marks.attention').defaults['desktop:windows'].code, 'Backquote');
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('bar height and font size controls update the live bar appearance and persist', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    mountNavigation(runtime, harness);
+    const nav = harness.bundleWindow.__dshNavHistory;
+    const bar = () => findAll(runtime.tree, (node) => hasClass(node, 'dnh-bar'))[0];
+    assert.equal(bar()[1].style['--dnh-bar-height'], '30px');
+    assert.equal(bar()[1].style['--dnh-bar-font-size'], '11.5px');
+
+    mountToolSettings(runtime, harness, 'nav-history');
+    const ranges = () => findAll(runtime.tree, (node) => node[0] === 'input' && node[1]?.type === 'range')
+      .map((node) => node[1]);
+    let controls = ranges();
+    const height = () => controls.find((props) => props.min === 28 && props.max === 48);
+    const font = () => controls.find((props) => props.min === 10 && props.max === 18);
+    assert.equal(controls.length, 3, 'entry width, bar height and font size are adjustable');
+    assert.ok(height(), 'height slider exposes the supported range');
+    assert.ok(font(), 'font-size slider exposes the supported range');
+    assert.equal(height().step, 1);
+    assert.equal(height().value, 30);
+    assert.equal(font().step, 0.5);
+    assert.equal(font().value, 11.5);
+    assert.ok(controls.some((props) => props.min === 64 && props.max === 320 && props.value === 160));
+
+    height().onChange({ target: { value: '44' } });
+    controls = ranges();
+    assert.equal(height().value, 44);
+    assert.equal(nav.dump().barHeight, 44);
+    assert.equal(JSON.parse(storage.get('dsh.nav-history.settings.v1')).barHeight, 44);
+
+    font().onChange({ target: { value: '16.5' } });
+    controls = ranges();
+    assert.equal(font().value, 16.5);
+    assert.equal(nav.dump().barFontSize, 16.5);
+    assert.deepEqual(JSON.parse(storage.get('dsh.nav-history.settings.v1')), {
+      maxVisible: 3, entryWidth: 160, barHeight: 44, barFontSize: 16.5,
+    });
+
+    // The bottom bar consumes the values as CSS custom properties.
+    mountNavigation(runtime, harness);
+    assert.equal(bar()[1].style['--dnh-bar-height'], '44px');
+    assert.equal(bar()[1].style['--dnh-bar-font-size'], '16.5px');
+    assert.ok(findAll(runtime.tree, (node) => hasClass(node, 'dnh-hist-dock')).length === 1,
+      'the history dock remains mounted with its positioning hook');
+
+    // Reset returns both new controls and the live bar to their defaults.
+    mountToolSettings(runtime, harness, 'nav-history');
+    controls = ranges();
+    const reset = findAll(runtime.tree, (node) => node[0] === 'button' && node[2] === 'config.reset')[0];
+    assert.ok(reset);
+    reset[1].onClick();
+    controls = ranges();
+    assert.equal(height().value, 30);
+    assert.equal(font().value, 11.5);
+    assert.deepEqual(nav.dump().barHeight, 30);
+    assert.deepEqual(nav.dump().barFontSize, 11.5);
+    assert.deepEqual(JSON.parse(storage.get('dsh.nav-history.settings.v1')), {
+      maxVisible: 3, entryWidth: 160, barHeight: 30, barFontSize: 11.5,
+    });
+  } finally {
+    runtime.unmount();
+  }
+});
+
 test('saved marks remain loaded in their saved order and the mark settings stay available', () => {
   resetStorage();
   storage.set(MARKS_STORAGE_KEY, JSON.stringify({ version: 1, ids: ['s3', 's1', 's2'], showRowButton: true }));
@@ -1366,11 +1467,12 @@ test('saved marks remain loaded in their saved order and the mark settings stay 
   const settings = renderNode(settingsNode);
   const chips = findAll(settings, (node) => node[1]?.['data-shortcut-id']);
   assert.deepEqual(chips.map((node) => node[1]['data-shortcut-id']), [
-    'nav-history.marks.toggle', 'nav-history.marks.attention',
+    'nav-history.marks.toggle', 'nav-history.marks.attention', 'nav-history.marks.bar-mode',
   ]);
   const labels = findAll(settings, (node) => node[1] && node[1].className === 'dnt-label').map((node) => node[2]);
   assert.ok(labels.includes('shortcut.toggle'));
   assert.ok(labels.includes('shortcut.attention'));
+  assert.ok(labels.includes('shortcut.barMode'));
   assert.ok(labels.includes('config.showRowButton'));
 
   const switches = findAll(settings, (node) => typeof node[0] === 'function' && node[1] && node[1].onChange && node[1].label);

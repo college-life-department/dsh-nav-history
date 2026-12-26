@@ -16,6 +16,15 @@ export const MIN_ENTRY_WIDTH = 64;
 export const MAX_ENTRY_WIDTH = 320;
 export const WIDTH_STEP = 8;
 export const DEFAULT_ENTRY_WIDTH = 160;
+/** Bottom bar box and typography, adjustable from the plugin's own settings page. */
+export const MIN_BAR_HEIGHT = 28;
+export const MAX_BAR_HEIGHT = 48;
+export const BAR_HEIGHT_STEP = 1;
+export const DEFAULT_BAR_HEIGHT = 30;
+export const MIN_BAR_FONT_SIZE = 10;
+export const MAX_BAR_FONT_SIZE = 18;
+export const BAR_FONT_SIZE_STEP = 0.5;
+export const DEFAULT_BAR_FONT_SIZE = 11.5;
 
 /** Client services this plugin reads; kept next to the constants for one place to change. */
 export const INJECT = ['slots', 'locale', 'layout', 'uiWorkspace', 'sessions', 'workspaces', 'shortcuts', 'contextMenus', 'uiSession', 'uiSession.sessionStatus'];

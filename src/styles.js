@@ -4,7 +4,7 @@ const CSS = `
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 30px;
+    height: var(--dnh-bar-height, 30px);
     padding: 0 10px;
     /* Fixed overlays can cover the shell's edges (ds-bot's portalled left
        column); src/insets.js measures the main column and pads in by that
@@ -13,7 +13,7 @@ const CSS = `
     padding-left: calc(10px + var(--dnh-inset-left, 0px));
     padding-right: calc(10px + var(--dnh-inset-right, 0px));
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--dnh-bar-font-size, 11.5px);
     line-height: 1;
     color: var(--dsw-alias-label-secondary);
     background: var(--dsw-alias-bg-base);
@@ -74,8 +74,10 @@ const CSS = `
   }
   .dnh-item {
     appearance: none;
+    box-sizing: border-box;
     flex: 0 1 auto;
     min-width: 0;
+    min-height: calc(var(--dnh-bar-height, 30px) - 6px);
     max-width: 22ch;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -86,7 +88,7 @@ const CSS = `
     background: transparent;
     color: var(--dsw-alias-label-secondary);
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--dnh-bar-font-size, 11.5px);
     line-height: 1;
     cursor: pointer;
   }
@@ -221,7 +223,7 @@ const CSS = `
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0 4px;
-    font-size: 11.5px;
+    font-size: var(--dnh-bar-font-size, 11.5px);
     opacity: 0.62;
   }
   .dnh-more-wrap {
@@ -281,7 +283,7 @@ const CSS = `
     background: transparent;
     color: var(--dsw-alias-label-secondary);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--dnh-bar-font-size, 11.5px);
     line-height: 1.2;
     text-align: left;
     cursor: pointer;

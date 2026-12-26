@@ -1,5 +1,15 @@
-import { ENTRY_TTL_MS, LIMIT } from './constants.js';
-import { clampEntryWidth, clampVisible, entryKey, isNonEmptyString } from './utils.js';
+import {
+  ENTRY_TTL_MS,
+  LIMIT,
+} from './constants.js';
+import {
+  clampBarFontSize,
+  clampBarHeight,
+  clampEntryWidth,
+  clampVisible,
+  entryKey,
+  isNonEmptyString,
+} from './utils.js';
 
 function createNavHistory(options) {
   const limit = typeof options.limit === 'number' && options.limit > 0 ? options.limit : LIMIT;
@@ -9,6 +19,8 @@ function createNavHistory(options) {
   let snapshot = null;
   let maxVisible = clampVisible(options.maxVisible);
   let entryWidth = clampEntryWidth(options.entryWidth);
+  let barHeight = clampBarHeight(options.barHeight);
+  let barFontSize = clampBarFontSize(options.barFontSize);
   const listeners = new Set();
 
   function current() {
@@ -92,6 +104,8 @@ function createNavHistory(options) {
       sessionId: location.sessionId,
       maxVisible,
       entryWidth,
+      barHeight,
+      barFontSize,
       items,
       history,
     };
@@ -107,6 +121,8 @@ function createNavHistory(options) {
       snapshot.kind === next.kind &&
       snapshot.maxVisible === next.maxVisible &&
       snapshot.entryWidth === next.entryWidth &&
+      snapshot.barHeight === next.barHeight &&
+      snapshot.barFontSize === next.barFontSize &&
       snapshot.signature === signature
     ) {
       return;
@@ -272,7 +288,7 @@ function createNavHistory(options) {
   function persistPreferences() {
     if (typeof options.persistSettings !== 'function') return;
     try {
-      options.persistSettings({ maxVisible, entryWidth });
+      options.persistSettings({ maxVisible, entryWidth, barHeight, barFontSize });
     } catch (error) {
       console.warn('[nav-history] settings persist failed:', error);
     }
@@ -303,6 +319,53 @@ function createNavHistory(options) {
 
   function getEntryWidth() {
     return entryWidth;
+  }
+
+  /** The bottom bar box height, in CSS pixels. */
+  function setBarHeight(value) {
+    const next = clampBarHeight(value);
+    if (next === barHeight) return false;
+    barHeight = next;
+    publish(true);
+    persistPreferences();
+    return true;
+  }
+
+  function getBarHeight() {
+    return barHeight;
+  }
+
+  /** The bottom bar label font size, in CSS pixels. */
+  function setBarFontSize(value) {
+    const next = clampBarFontSize(value);
+    if (next === barFontSize) return false;
+    barFontSize = next;
+    publish(true);
+    persistPreferences();
+    return true;
+  }
+
+  function getBarFontSize() {
+    return barFontSize;
+  }
+
+  function resetPreferences() {
+    const nextVisible = clampVisible(undefined);
+    const nextWidth = clampEntryWidth(undefined);
+    const nextHeight = clampBarHeight(undefined);
+    const nextFontSize = clampBarFontSize(undefined);
+    const changed = nextVisible !== maxVisible
+      || nextWidth !== entryWidth
+      || nextHeight !== barHeight
+      || nextFontSize !== barFontSize;
+    if (!changed) return false;
+    maxVisible = nextVisible;
+    entryWidth = nextWidth;
+    barHeight = nextHeight;
+    barFontSize = nextFontSize;
+    publish(true);
+    persistPreferences();
+    return true;
   }
 
   function load() {
@@ -355,6 +418,11 @@ function createNavHistory(options) {
     getMaxVisible,
     setEntryWidth,
     getEntryWidth,
+    setBarHeight,
+    getBarHeight,
+    setBarFontSize,
+    getBarFontSize,
+    resetPreferences,
     getSnapshot: () => {
       if (snapshot === null) publish(true);
       return snapshot;

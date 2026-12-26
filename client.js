@@ -21,6 +21,15 @@ window.__ModuleLoader__.load({
   const MAX_ENTRY_WIDTH = 320;
   const WIDTH_STEP = 8;
   const DEFAULT_ENTRY_WIDTH = 160;
+  /** Bottom bar box and typography, adjustable from the plugin's own settings page. */
+  const MIN_BAR_HEIGHT = 28;
+  const MAX_BAR_HEIGHT = 48;
+  const BAR_HEIGHT_STEP = 1;
+  const DEFAULT_BAR_HEIGHT = 30;
+  const MIN_BAR_FONT_SIZE = 10;
+  const MAX_BAR_FONT_SIZE = 18;
+  const BAR_FONT_SIZE_STEP = 0.5;
+  const DEFAULT_BAR_FONT_SIZE = 11.5;
   
   /** Client services this plugin reads; kept next to the constants for one place to change. */
   const INJECT = ['slots', 'locale', 'layout', 'uiWorkspace', 'sessions', 'workspaces', 'shortcuts', 'contextMenus', 'uiSession', 'uiSession.sessionStatus'];
@@ -82,6 +91,12 @@ window.__ModuleLoader__.load({
     'config.entryWidth': '标记会话最大宽度',
     'config.widthValue': '{width} px',
     'config.widthHint': '范围为 {min}–{max} 像素，超长标题以省略号显示。',
+    'config.barHeight': '底栏高度',
+    'config.heightValue': '{height} px',
+    'config.heightHint': '范围为 {min}–{max} 像素，调整整个底栏的高度。',
+    'config.barFontSize': '底栏字号',
+    'config.fontValue': '{size} px',
+    'config.fontHint': '范围为 {min}–{max} 像素，步进 0.5，调整底栏按钮与会话标题的字号。',
   };
   
   const en = {
@@ -105,6 +120,12 @@ window.__ModuleLoader__.load({
     'config.entryWidth': 'Maximum marked conversation width',
     'config.widthValue': '{width} px',
     'config.widthHint': 'Choose {min}–{max} px. Longer titles end in an ellipsis.',
+    'config.barHeight': 'Bottom bar height',
+    'config.heightValue': '{height} px',
+    'config.heightHint': 'Choose {min}–{max} px to resize the whole bottom bar.',
+    'config.barFontSize': 'Bottom bar font size',
+    'config.fontValue': '{size} px',
+    'config.fontHint': 'Choose {min}–{max} px in 0.5 px steps for the bar controls and conversation titles.',
   };
 
   const CSS = `
@@ -113,7 +134,7 @@ window.__ModuleLoader__.load({
       display: flex;
       align-items: center;
       gap: 4px;
-      height: 30px;
+      height: var(--dnh-bar-height, 30px);
       padding: 0 10px;
       /* Fixed overlays can cover the shell's edges (ds-bot's portalled left
          column); src/insets.js measures the main column and pads in by that
@@ -122,7 +143,7 @@ window.__ModuleLoader__.load({
       padding-left: calc(10px + var(--dnh-inset-left, 0px));
       padding-right: calc(10px + var(--dnh-inset-right, 0px));
       font: inherit;
-      font-size: 11.5px;
+      font-size: var(--dnh-bar-font-size, 11.5px);
       line-height: 1;
       color: var(--dsw-alias-label-secondary);
       background: var(--dsw-alias-bg-base);
@@ -183,8 +204,10 @@ window.__ModuleLoader__.load({
     }
     .dnh-item {
       appearance: none;
+      box-sizing: border-box;
       flex: 0 1 auto;
       min-width: 0;
+      min-height: calc(var(--dnh-bar-height, 30px) - 6px);
       max-width: 22ch;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -195,7 +218,7 @@ window.__ModuleLoader__.load({
       background: transparent;
       color: var(--dsw-alias-label-secondary);
       font: inherit;
-      font-size: 11.5px;
+      font-size: var(--dnh-bar-font-size, 11.5px);
       line-height: 1;
       cursor: pointer;
     }
@@ -330,7 +353,7 @@ window.__ModuleLoader__.load({
       text-overflow: ellipsis;
       white-space: nowrap;
       padding: 0 4px;
-      font-size: 11.5px;
+      font-size: var(--dnh-bar-font-size, 11.5px);
       opacity: 0.62;
     }
     .dnh-more-wrap {
@@ -390,7 +413,7 @@ window.__ModuleLoader__.load({
       background: transparent;
       color: var(--dsw-alias-label-secondary);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--dnh-bar-font-size, 11.5px);
       line-height: 1.2;
       text-align: left;
       cursor: pointer;
@@ -551,6 +574,24 @@ window.__ModuleLoader__.load({
     if (!Number.isFinite(numeric)) return DEFAULT_ENTRY_WIDTH;
     const snapped = Math.round(numeric / WIDTH_STEP) * WIDTH_STEP;
     return Math.min(MAX_ENTRY_WIDTH, Math.max(MIN_ENTRY_WIDTH, snapped));
+  }
+  
+  /** Coerce the bottom bar height, in integer CSS pixels. */
+  function clampBarHeight(value) {
+    if (value === null || value === undefined || value === '') return DEFAULT_BAR_HEIGHT;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return DEFAULT_BAR_HEIGHT;
+    const snapped = Math.round(numeric / BAR_HEIGHT_STEP) * BAR_HEIGHT_STEP;
+    return Math.min(MAX_BAR_HEIGHT, Math.max(MIN_BAR_HEIGHT, snapped));
+  }
+  
+  /** Coerce the bottom bar font size, snapped to half-pixel steps. */
+  function clampBarFontSize(value) {
+    if (value === null || value === undefined || value === '') return DEFAULT_BAR_FONT_SIZE;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return DEFAULT_BAR_FONT_SIZE;
+    const snapped = Math.round(numeric / BAR_FONT_SIZE_STEP) * BAR_FONT_SIZE_STEP;
+    return Math.min(MAX_BAR_FONT_SIZE, Math.max(MIN_BAR_FONT_SIZE, snapped));
   }
 
   /** Select the previous/next visible session in the current workspace. */
@@ -781,6 +822,15 @@ window.__ModuleLoader__.load({
     return false;
   }
 
+  function defaultSettings() {
+    return {
+      maxVisible: DEFAULT_VISIBLE,
+      entryWidth: DEFAULT_ENTRY_WIDTH,
+      barHeight: DEFAULT_BAR_HEIGHT,
+      barFontSize: DEFAULT_BAR_FONT_SIZE,
+    };
+  }
+  
   function loadHistory() {
     try {
       if (typeof localStorage === 'undefined') return null;
@@ -805,16 +855,18 @@ window.__ModuleLoader__.load({
   function loadSettings() {
     try {
       if (typeof localStorage === 'undefined') {
-        return { maxVisible: DEFAULT_VISIBLE, entryWidth: DEFAULT_ENTRY_WIDTH };
+        return defaultSettings();
       }
       const raw = localStorage.getItem(SETTINGS_KEY);
       const parsed = raw === null ? null : JSON.parse(raw);
       return {
         maxVisible: parsed === null ? DEFAULT_VISIBLE : clampVisible(parsed.maxVisible),
         entryWidth: parsed === null ? DEFAULT_ENTRY_WIDTH : clampEntryWidth(parsed.entryWidth),
+        barHeight: parsed === null ? DEFAULT_BAR_HEIGHT : clampBarHeight(parsed.barHeight),
+        barFontSize: parsed === null ? DEFAULT_BAR_FONT_SIZE : clampBarFontSize(parsed.barFontSize),
       };
     } catch (error) {
-      return { maxVisible: DEFAULT_VISIBLE, entryWidth: DEFAULT_ENTRY_WIDTH };
+      return defaultSettings();
     }
   }
   
@@ -826,6 +878,8 @@ window.__ModuleLoader__.load({
         JSON.stringify({
           maxVisible: clampVisible(settings && settings.maxVisible),
           entryWidth: clampEntryWidth(settings && settings.entryWidth),
+          barHeight: clampBarHeight(settings && settings.barHeight),
+          barFontSize: clampBarFontSize(settings && settings.barFontSize),
         }),
       );
     } catch (error) {
@@ -2502,6 +2556,8 @@ window.__ModuleLoader__.load({
     let snapshot = null;
     let maxVisible = clampVisible(options.maxVisible);
     let entryWidth = clampEntryWidth(options.entryWidth);
+    let barHeight = clampBarHeight(options.barHeight);
+    let barFontSize = clampBarFontSize(options.barFontSize);
     const listeners = new Set();
   
     function current() {
@@ -2585,6 +2641,8 @@ window.__ModuleLoader__.load({
         sessionId: location.sessionId,
         maxVisible,
         entryWidth,
+        barHeight,
+        barFontSize,
         items,
         history,
       };
@@ -2600,6 +2658,8 @@ window.__ModuleLoader__.load({
         snapshot.kind === next.kind &&
         snapshot.maxVisible === next.maxVisible &&
         snapshot.entryWidth === next.entryWidth &&
+        snapshot.barHeight === next.barHeight &&
+        snapshot.barFontSize === next.barFontSize &&
         snapshot.signature === signature
       ) {
         return;
@@ -2765,7 +2825,7 @@ window.__ModuleLoader__.load({
     function persistPreferences() {
       if (typeof options.persistSettings !== 'function') return;
       try {
-        options.persistSettings({ maxVisible, entryWidth });
+        options.persistSettings({ maxVisible, entryWidth, barHeight, barFontSize });
       } catch (error) {
         console.warn('[nav-history] settings persist failed:', error);
       }
@@ -2796,6 +2856,53 @@ window.__ModuleLoader__.load({
   
     function getEntryWidth() {
       return entryWidth;
+    }
+  
+    /** The bottom bar box height, in CSS pixels. */
+    function setBarHeight(value) {
+      const next = clampBarHeight(value);
+      if (next === barHeight) return false;
+      barHeight = next;
+      publish(true);
+      persistPreferences();
+      return true;
+    }
+  
+    function getBarHeight() {
+      return barHeight;
+    }
+  
+    /** The bottom bar label font size, in CSS pixels. */
+    function setBarFontSize(value) {
+      const next = clampBarFontSize(value);
+      if (next === barFontSize) return false;
+      barFontSize = next;
+      publish(true);
+      persistPreferences();
+      return true;
+    }
+  
+    function getBarFontSize() {
+      return barFontSize;
+    }
+  
+    function resetPreferences() {
+      const nextVisible = clampVisible(undefined);
+      const nextWidth = clampEntryWidth(undefined);
+      const nextHeight = clampBarHeight(undefined);
+      const nextFontSize = clampBarFontSize(undefined);
+      const changed = nextVisible !== maxVisible
+        || nextWidth !== entryWidth
+        || nextHeight !== barHeight
+        || nextFontSize !== barFontSize;
+      if (!changed) return false;
+      maxVisible = nextVisible;
+      entryWidth = nextWidth;
+      barHeight = nextHeight;
+      barFontSize = nextFontSize;
+      publish(true);
+      persistPreferences();
+      return true;
     }
   
     function load() {
@@ -2848,6 +2955,11 @@ window.__ModuleLoader__.load({
       getMaxVisible,
       setEntryWidth,
       getEntryWidth,
+      setBarHeight,
+      getBarHeight,
+      setBarFontSize,
+      getBarFontSize,
+      resetPreferences,
       getSnapshot: () => {
         if (snapshot === null) publish(true);
         return snapshot;
@@ -4253,6 +4365,283 @@ window.__ModuleLoader__.load({
     };
   }
 
+  // The floating history control belongs to the conversation column, not the
+  // viewport's left edge: a native sidebar or a fixed overlay sidebar can occupy
+  // that edge. Measure the host's main column and keep the HUD at its lower-left
+  // corner, re-measuring while sidebars open, close, resize, or slide.
+
+
+  const HUD_POSITION_GAP = 12;
+  const HUD_POSITION_MIN_TOP = 48;
+  const HUD_POSITION_SETTLE_MS = 450;
+  const HUD_POSITION_SETTLE_FRAMES = 30;
+  const HUD_POSITION_MUTATION_GAP_MS = 120;
+  const HUD_POSITION_BURST_GAP_MS = 800;
+  const HUD_POSITION_ATTRIBUTE_FILTER = [
+    'class',
+    'data-left',
+    'data-sidebar-collapsed',
+    'data-sidebar-drawer',
+    'data-animating',
+  ];
+
+  /** One measurement pass; null means the host column is not available yet. */
+  function measureHudPosition(hud) {
+    if (!hud) return null;
+    const doc = barOwnerDocument(hud);
+    if (!doc) return null;
+    const view = barView(doc);
+    if (!view) return null;
+    const column = barReadRect(barColumn(doc, hud));
+    if (column === null) return null;
+    const root = doc.documentElement || null;
+    const viewportWidth = Number(view.innerWidth) || Number(root && root.clientWidth) || 0;
+    const viewportHeight = Number(view.innerHeight) || Number(root && root.clientHeight) || 0;
+    if (!(viewportWidth > 0) || !(viewportHeight > 0)) return null;
+    const left = Math.max(HUD_POSITION_GAP, column.left + HUD_POSITION_GAP);
+    const top = Math.max(HUD_POSITION_MIN_TOP, column.top + HUD_POSITION_GAP);
+    const bottom = Math.max(HUD_POSITION_GAP, viewportHeight - column.bottom + HUD_POSITION_GAP);
+    return { left: Math.round(left), top: Math.round(top), bottom: Math.round(bottom) };
+  }
+
+  function hudWriteVariable(style, name, value) {
+    try {
+      if (value === null) {
+        if (typeof style.removeProperty !== 'function') return;
+        if (typeof style.getPropertyValue === 'function' && style.getPropertyValue(name) === '') return;
+        style.removeProperty(name);
+        return;
+      }
+      const next = `${value}px`;
+      if (typeof style.getPropertyValue === 'function' && style.getPropertyValue(name) === next) return;
+      if (typeof style.setProperty === 'function') style.setProperty(name, next);
+    } catch (error) {
+      // Best effort: CSS fallbacks keep the HUD reachable if styling fails.
+    }
+  }
+
+  function hudWritePosition(hud, position) {
+    const style = hud && hud.style;
+    if (!style) return;
+    hudWriteVariable(style, '--dnh-hud-left', position ? position.left : null);
+    hudWriteVariable(style, '--dnh-hud-top', position ? position.top : null);
+    hudWriteVariable(style, '--dnh-hud-bottom', position ? position.bottom : null);
+  }
+
+  /** Keep the HUD anchored to the host's main column while mounted. */
+  function installHudPosition(hud) {
+    const noop = () => {};
+    if (!hud) return noop;
+    const doc = barOwnerDocument(hud);
+    if (!doc) return noop;
+    const view = barView(doc);
+    if (!view) return noop;
+
+    const raf = typeof view.requestAnimationFrame === 'function'
+      ? view.requestAnimationFrame.bind(view)
+      : (callback) => setTimeout(callback, 16);
+    const cancel = typeof view.cancelAnimationFrame === 'function'
+      ? view.cancelAnimationFrame.bind(view)
+      : (id) => clearTimeout(id);
+
+    let stopped = false;
+    let frame = null;
+    let pending = false;
+    let watchedColumn = null;
+    let resizeObserver = null;
+    let mutationObserver = null;
+    let lastPosition = null;
+    let lastMutationAt = 0;
+    let lastBurstAt = 0;
+    let burstUntil = 0;
+    let burstFrames = 0;
+    let burstFrame = null;
+    let trailingTimer = null;
+
+    const flush = () => {
+      if (stopped) return;
+      const column = barColumn(doc, hud);
+      if (column !== watchedColumn) {
+        watchedColumn = column;
+        if (resizeObserver) {
+          try {
+            resizeObserver.disconnect();
+          } catch (error) {
+            // ignore
+          }
+          resizeObserver = null;
+        }
+        const ResizeCtor = typeof ResizeObserver !== 'undefined'
+          ? ResizeObserver
+          : (view && typeof view.ResizeObserver === 'function' ? view.ResizeObserver : null);
+        if (ResizeCtor) {
+          try {
+            resizeObserver = new ResizeCtor(() => schedule());
+            resizeObserver.observe(hud);
+            if (column) resizeObserver.observe(column);
+          } catch (error) {
+            resizeObserver = null;
+          }
+        }
+      }
+      const position = measureHudPosition(hud);
+      const changed = lastPosition !== null && (
+        position === null
+          ? true
+          : position.left !== lastPosition.left
+            || position.top !== lastPosition.top
+            || position.bottom !== lastPosition.bottom
+      );
+      lastPosition = position;
+      hudWritePosition(hud, position);
+      if (changed) armSettle(false);
+    };
+
+    const schedule = () => {
+      if (stopped || pending) return;
+      pending = true;
+      const run = () => {
+        pending = false;
+        frame = null;
+        flush();
+      };
+      try {
+        frame = raf(run);
+      } catch (error) {
+        pending = false;
+        frame = null;
+      }
+    };
+
+    const armSettle = (fromMutation) => {
+      const now = Date.now();
+      if (stopped || now < burstUntil) return;
+      if (fromMutation && now - lastBurstAt < HUD_POSITION_BURST_GAP_MS) return;
+      lastBurstAt = now;
+      burstUntil = now + HUD_POSITION_SETTLE_MS;
+      burstFrames = 0;
+      const tick = () => {
+        burstFrame = null;
+        if (stopped || burstFrames >= HUD_POSITION_SETTLE_FRAMES || Date.now() >= burstUntil) return;
+        burstFrames += 1;
+        flush();
+        try {
+          burstFrame = raf(tick);
+        } catch (error) {
+          burstFrame = null;
+        }
+      };
+      try {
+        burstFrame = raf(tick);
+      } catch (error) {
+        burstFrame = null;
+      }
+    };
+
+    const measureAfterMutation = () => {
+      lastMutationAt = Date.now();
+      schedule();
+      armSettle(true);
+    };
+
+    const onMutation = () => {
+      if (stopped) return;
+      const now = Date.now();
+      if (now - lastMutationAt >= HUD_POSITION_MUTATION_GAP_MS) {
+        measureAfterMutation();
+        return;
+      }
+      if (trailingTimer === null && typeof setTimeout === 'function') {
+        trailingTimer = setTimeout(() => {
+          trailingTimer = null;
+          if (stopped) return;
+          measureAfterMutation();
+        }, HUD_POSITION_MUTATION_GAP_MS);
+        return;
+      }
+      schedule();
+    };
+
+    if (typeof view.addEventListener === 'function') {
+      try {
+        view.addEventListener('resize', schedule);
+      } catch (error) {
+        // ignore
+      }
+    }
+
+    const MutationCtor = typeof MutationObserver !== 'undefined'
+      ? MutationObserver
+      : (view && typeof view.MutationObserver === 'function' ? view.MutationObserver : null);
+    const mutationTarget = doc.documentElement || doc.body || null;
+    if (MutationCtor && mutationTarget) {
+      try {
+        mutationObserver = new MutationCtor(onMutation);
+        mutationObserver.observe(mutationTarget, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: HUD_POSITION_ATTRIBUTE_FILTER,
+        });
+      } catch (error) {
+        mutationObserver = null;
+      }
+    }
+
+    schedule();
+
+    return () => {
+      stopped = true;
+      if (frame !== null) {
+        try {
+          cancel(frame);
+        } catch (error) {
+          // ignore
+        }
+        frame = null;
+      }
+      if (burstFrame !== null) {
+        try {
+          cancel(burstFrame);
+        } catch (error) {
+          // ignore
+        }
+        burstFrame = null;
+      }
+      if (trailingTimer !== null && typeof clearTimeout === 'function') {
+        try {
+          clearTimeout(trailingTimer);
+        } catch (error) {
+          // ignore
+        }
+        trailingTimer = null;
+      }
+      if (resizeObserver) {
+        try {
+          resizeObserver.disconnect();
+        } catch (error) {
+          // ignore
+        }
+        resizeObserver = null;
+      }
+      if (mutationObserver) {
+        try {
+          mutationObserver.disconnect();
+        } catch (error) {
+          // ignore
+        }
+        mutationObserver = null;
+      }
+      if (typeof view.removeEventListener === 'function') {
+        try {
+          view.removeEventListener('resize', schedule);
+        } catch (error) {
+          // ignore
+        }
+      }
+    };
+  }
+
   function createBasicSettings(React, t) {
     const h = React.createElement;
     return function BasicSettings(props) {
@@ -4283,12 +4672,16 @@ window.__ModuleLoader__.load({
       const editor = useShortcutEditor(React, props?.shortcutPreferences, props?.shortcutDisabledHint, t);
       const [maxVisible, setMaxVisible] = React.useState(controller.getMaxVisible());
       const [entryWidth, setEntryWidth] = React.useState(controller.getEntryWidth());
+      const [barHeight, setBarHeight] = React.useState(controller.getBarHeight());
+      const [barFontSize, setBarFontSize] = React.useState(controller.getBarFontSize());
       React.useEffect(() => {
         let alive = true;
         const sync = () => {
           if (!alive) return;
           setMaxVisible(controller.getMaxVisible());
           setEntryWidth(controller.getEntryWidth());
+          setBarHeight(controller.getBarHeight());
+          setBarFontSize(controller.getBarFontSize());
         };
         const off = controller.subscribe(sync);
         sync();
@@ -4345,6 +4738,38 @@ window.__ModuleLoader__.load({
         h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, widthValue),
       );
   
+      const heightLabel = t('config.barHeight');
+      const heightValue = formatText(t, 'config.heightValue', { height: barHeight });
+      const heightControl = h('div', { className: 'dnh-cfg-width' },
+        h('input', {
+          type: 'range',
+          min: MIN_BAR_HEIGHT,
+          max: MAX_BAR_HEIGHT,
+          step: BAR_HEIGHT_STEP,
+          value: barHeight,
+          'aria-label': heightLabel,
+          'aria-valuetext': heightValue,
+          onChange: (event) => controller.setBarHeight(Number(event.target.value)),
+        }),
+        h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, heightValue),
+      );
+  
+      const fontSizeLabel = t('config.barFontSize');
+      const fontSizeValue = formatText(t, 'config.fontValue', { size: barFontSize });
+      const fontSizeControl = h('div', { className: 'dnh-cfg-width' },
+        h('input', {
+          type: 'range',
+          min: MIN_BAR_FONT_SIZE,
+          max: MAX_BAR_FONT_SIZE,
+          step: BAR_FONT_SIZE_STEP,
+          value: barFontSize,
+          'aria-label': fontSizeLabel,
+          'aria-valuetext': fontSizeValue,
+          onChange: (event) => controller.setBarFontSize(Number(event.target.value)),
+        }),
+        h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, fontSizeValue),
+      );
+  
       return h('div', {
         className: 'dnt-settings',
         'data-dsh-nav-history-config': '',
@@ -4354,6 +4779,10 @@ window.__ModuleLoader__.load({
           settingsField(h, 'maxVisible', visibleLabel, t('config.hint'), visibleControl),
           settingsField(h, 'entryWidth', widthLabel,
             formatText(t, 'config.widthHint', { min: MIN_ENTRY_WIDTH, max: MAX_ENTRY_WIDTH }), widthControl),
+          settingsField(h, 'barHeight', heightLabel,
+            formatText(t, 'config.heightHint', { min: MIN_BAR_HEIGHT, max: MAX_BAR_HEIGHT }), heightControl),
+          settingsField(h, 'barFontSize', fontSizeLabel,
+            formatText(t, 'config.fontHint', { min: MIN_BAR_FONT_SIZE, max: MAX_BAR_FONT_SIZE }), fontSizeControl),
           h('div', { className: 'dnt-actions' },
             h('button', {
               type: 'button',
@@ -4361,6 +4790,8 @@ window.__ModuleLoader__.load({
               onClick: () => {
                 controller.setMaxVisible(DEFAULT_VISIBLE);
                 controller.setEntryWidth(DEFAULT_ENTRY_WIDTH);
+                controller.setBarHeight(DEFAULT_BAR_HEIGHT);
+                controller.setBarFontSize(DEFAULT_BAR_FONT_SIZE);
               },
             }, t('config.reset')),
           ),
@@ -4741,6 +5172,10 @@ window.__ModuleLoader__.load({
           role: 'toolbar',
           'aria-label': t('bar'),
           'data-dsh-nav-history': 'bar',
+          style: {
+            '--dnh-bar-height': `${snapshot.barHeight}px`,
+            '--dnh-bar-font-size': `${snapshot.barFontSize}px`,
+          },
           ref: attachBar,
         },
         ...children,
@@ -7698,7 +8133,8 @@ window.__ModuleLoader__.load({
   
   const SM_TOGGLE_ID = 'nav-history.marks.toggle';
   const SM_ATTENTION_ID = 'nav-history.marks.attention';
-  const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID];
+  const SM_BAR_MODE_ID = 'nav-history.marks.bar-mode';
+  const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID, SM_BAR_MODE_ID];
   const SM_REGIONS = ['page', 'editable'];
   const SM_TOAST_MS = 1800;
 
@@ -7946,6 +8382,7 @@ window.__ModuleLoader__.load({
   const marksZh = {
     'shortcut.toggle': '会话标记：标记 / 取消标记当前会话',
     'shortcut.attention': '浏览历史：打开完整浏览历史',
+    'shortcut.barMode': '底栏切换：标记会话栏 / 浏览历史栏',
   
     'history.title': '浏览历史',
     'history.current': '当前',
@@ -8019,9 +8456,9 @@ window.__ModuleLoader__.load({
     'config.anchor': '浏览历史按钮位置',
     'config.anchorTop': '左上角',
     'config.anchorBottom': '左下角',
-    'config.anchorHint': '浏览历史从左上角向下展开，或从左下角向上展开。',
+    'config.anchorHint': '浏览历史位于中间对话栏左侧；从左上角向下展开，或从左下角向上展开。',
     'config.shortcuts': '快捷键',
-    'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；另一个全局快捷键打开完整浏览历史。',
+    'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；一个全局快捷键打开完整浏览历史，另一个在标记会话栏与浏览历史栏之间切换。',
   
     'toast.none': '还没有标记的会话',
     'toast.noAttention': '没有待关注的会话',
@@ -8035,6 +8472,7 @@ window.__ModuleLoader__.load({
   const marksEn = {
     'shortcut.toggle': 'Session marks: mark / unmark the current session',
     'shortcut.attention': 'Browse history: open the full history list',
+    'shortcut.barMode': 'Bottom bar: switch between marked conversations and browse history',
   
     'history.title': 'Browse history',
     'history.current': 'Current',
@@ -8108,9 +8546,9 @@ window.__ModuleLoader__.load({
     'config.anchor': 'History button position',
     'config.anchorTop': 'Top left',
     'config.anchorBottom': 'Bottom left',
-    'config.anchorHint': 'Browse history opens down from the top left or up from the bottom left.',
+    'config.anchorHint': 'Browse history sits on the left of the conversation column; it opens down from the top left or up from the bottom left.',
     'config.shortcuts': 'Shortcuts',
-    'config.shortcutHint': 'Press once to mark the current session and again to unmark it. The other global shortcut opens the full browse history.',
+    'config.shortcutHint': 'Press once to mark the current session and again to unmark it. One global shortcut opens the full browse history; another switches the bottom bar between marked conversations and browse history.',
   
     'toast.none': 'No marked sessions yet',
     'toast.noAttention': 'Nothing needs attention right now',
@@ -8197,6 +8635,18 @@ window.__ModuleLoader__.load({
     .smk-attn[data-anchor='bottom'] {
       bottom: 48px;
       top: auto;
+    }
+    /* The history dock follows the measured conversation column, including
+       when a fixed overlay sidebar shifts it away from the viewport edge. */
+    .smk-attn.dnh-hist-dock {
+      left: var(--dnh-hud-left, 12px);
+      transition: left 160ms ease, bottom 160ms ease;
+    }
+    .smk-attn.dnh-hist-dock[data-anchor='bottom'] {
+      bottom: var(--dnh-hud-bottom, 48px);
+    }
+    .smk-attn.dnh-hist-dock[data-anchor='top'] {
+      top: var(--dnh-hud-top, 48px);
     }
     .smk-attn-toggle {
       appearance: none;
@@ -9759,7 +10209,19 @@ window.__ModuleLoader__.load({
     };
   }
   
-  function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel) {
+  /** Ctrl+Alt+B on desktop switches the bottom bar between its two modes. */
+  function barModeBinding() {
+    const desktop = { code: 'KeyB', modifiers: ['control', 'alt'] };
+    const web = { code: 'KeyB', modifiers: ['primary', 'alt'] };
+    return {
+      'desktop:windows': { ...desktop, modifiers: desktop.modifiers.slice() },
+      'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
+      'web:windows': { ...web, modifiers: web.modifiers.slice() },
+      'web:macos': { ...web, modifiers: web.modifiers.slice() },
+    };
+  }
+  
+  function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel, barMode) {
     if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
     const disposers = [];
   
@@ -9800,6 +10262,13 @@ window.__ModuleLoader__.load({
       if (historyPanel && typeof historyPanel.toggle === 'function') historyPanel.toggle();
       else controller.toggleMarkPicker();
     }, attentionBinding());
+  
+    add(SM_BAR_MODE_ID, 'shortcut.barMode', [
+      'bottom bar mode', 'toggle bottom bar', 'pinned conversations', 'browse history bar',
+      '切换底栏', '底栏模式', '标记会话栏', '浏览历史栏',
+    ], () => {
+      if (barMode && typeof barMode.toggle === 'function') barMode.toggle();
+    }, barModeBinding());
   
     return () => {
       for (const dispose of disposers.splice(0)) {
@@ -10012,6 +10481,7 @@ window.__ModuleLoader__.load({
         settingsSection(h, 'shortcuts', tr('config.shortcuts'), shortcutDisabledHint || tr('config.shortcutHint'),
           editor.row(SM_TOGGLE_ID, tr('shortcut.toggle')),
           editor.row(SM_ATTENTION_ID, tr('shortcut.attention')),
+          editor.row(SM_BAR_MODE_ID, tr('shortcut.barMode')),
         ),
       );
     };
@@ -11351,6 +11821,13 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      // Position is measured against the live conversation column, not guessed
+      // from window width, so native/drawer sidebars and their slide animations
+      // all move the HUD to the same lower-left corner as the column.
+      useLayoutEffect(() => {
+        return installHudPosition(rootRef.current);
+      }, []);
+
       const open = panel.isOpen();
       const snapshot = nav.getSnapshot();
       const history = Array.isArray(snapshot.history) ? snapshot.history : [];
@@ -11600,6 +12077,8 @@ window.__ModuleLoader__.load({
         limit: LIMIT,
         maxVisible: settings.maxVisible,
         entryWidth: settings.entryWidth,
+        barHeight: settings.barHeight,
+        barFontSize: settings.barFontSize,
         readLocation: () => readLocation(ctx),
         openSession: (sessionId) => {
           if (ctx.uiWorkspace && typeof ctx.uiWorkspace.openSession === 'function') {
@@ -11972,7 +12451,7 @@ window.__ModuleLoader__.load({
         ));
         disposers.push(installGated(
           marksGate,
-          () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel),
+          () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel, barMode),
         ));
         /* Native session context-menu row: the shared menu supplies the row
            style, separators and keyboard handling, so the mark action matches
@@ -12051,6 +12530,8 @@ window.__ModuleLoader__.load({
         entries: controller.getSnapshot().length,
         maxVisible: controller.getMaxVisible(),
         entryWidth: controller.getEntryWidth(),
+        barHeight: controller.getBarHeight(),
+        barFontSize: controller.getBarFontSize(),
         tools: toolStore.snapshot(),
       });
       if (typeof window !== 'undefined') {
@@ -12062,6 +12543,8 @@ window.__ModuleLoader__.load({
               index: controller.index(),
               maxVisible: controller.getMaxVisible(),
               entryWidth: controller.getEntryWidth(),
+              barHeight: controller.getBarHeight(),
+              barFontSize: controller.getBarFontSize(),
               entries: controller.entries(),
             }),
             back: controller.back,

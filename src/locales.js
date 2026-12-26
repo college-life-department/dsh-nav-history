@@ -27,6 +27,12 @@ const zh = {
   'config.entryWidth': '标记会话最大宽度',
   'config.widthValue': '{width} px',
   'config.widthHint': '范围为 {min}–{max} 像素，超长标题以省略号显示。',
+  'config.barHeight': '底栏高度',
+  'config.heightValue': '{height} px',
+  'config.heightHint': '范围为 {min}–{max} 像素，调整整个底栏的高度。',
+  'config.barFontSize': '底栏字号',
+  'config.fontValue': '{size} px',
+  'config.fontHint': '范围为 {min}–{max} 像素，步进 0.5，调整底栏按钮与会话标题的字号。',
 };
 
 const en = {
@@ -50,6 +56,12 @@ const en = {
   'config.entryWidth': 'Maximum marked conversation width',
   'config.widthValue': '{width} px',
   'config.widthHint': 'Choose {min}–{max} px. Longer titles end in an ellipsis.',
+  'config.barHeight': 'Bottom bar height',
+  'config.heightValue': '{height} px',
+  'config.heightHint': 'Choose {min}–{max} px to resize the whole bottom bar.',
+  'config.barFontSize': 'Bottom bar font size',
+  'config.fontValue': '{size} px',
+  'config.fontHint': 'Choose {min}–{max} px in 0.5 px steps for the bar controls and conversation titles.',
 };
 
 export { zh, en };

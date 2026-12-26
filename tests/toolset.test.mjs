@@ -110,9 +110,13 @@ test('the navigation settings page renders real copy, never raw i18n keys', () =
   const controller = {
     getMaxVisible: () => 3,
     getEntryWidth: () => 160,
+    getBarHeight: () => 30,
+    getBarFontSize: () => 11.5,
     subscribe: () => () => {},
     setMaxVisible() {},
     setEntryWidth() {},
+    setBarHeight() {},
+    setBarFontSize() {},
   };
   const Settings = createNavHistorySettings(ReactStub, controller, t);
   const rendered = texts(Settings({}));

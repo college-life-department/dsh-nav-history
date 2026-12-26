@@ -75,6 +75,18 @@ const SM_CSS = `
     bottom: 48px;
     top: auto;
   }
+  /* The history dock follows the measured conversation column, including
+     when a fixed overlay sidebar shifts it away from the viewport edge. */
+  .smk-attn.dnh-hist-dock {
+    left: var(--dnh-hud-left, 12px);
+    transition: left 160ms ease, bottom 160ms ease;
+  }
+  .smk-attn.dnh-hist-dock[data-anchor='bottom'] {
+    bottom: var(--dnh-hud-bottom, 48px);
+  }
+  .smk-attn.dnh-hist-dock[data-anchor='top'] {
+    top: var(--dnh-hud-top, 48px);
+  }
   .smk-attn-toggle {
     appearance: none;
     display: inline-flex;

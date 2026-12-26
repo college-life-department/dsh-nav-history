@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   clampEntryWidth,
+  clampBarHeight,
+  clampBarFontSize,
   clampVisible,
   entryKey,
   readLocation,
   resolvePanelLabel,
   resolveSessionLabel,
 } from '../src/utils.js';
-import { createHarness } from './support.mjs';
+import { createHarness, resetStorage, storage } from './support.mjs';
+import { loadSettings, saveSettings } from '../src/storage.js';
+import { SETTINGS_KEY } from '../src/constants.js';
 
 test('history records session -> panel -> session and walks back/forward', () => {
   const harness = createHarness({ initial: { panelId: null, sessionId: 's1' } });
@@ -152,12 +156,85 @@ test('per-entry width is bounded, persisted and exposed on the bar', () => {
   assert.equal(harness.controller.setEntryWidth(240), true);
   assert.equal(harness.controller.getEntryWidth(), 240);
   assert.equal(harness.controller.getSnapshot().entryWidth, 240);
-  assert.deepEqual(harness.settingsSink.at(-1), { maxVisible: 3, entryWidth: 240 });
+  assert.deepEqual(harness.settingsSink.at(-1), { maxVisible: 3, entryWidth: 240, barHeight: 30, barFontSize: 11.5 });
   assert.equal(harness.controller.setEntryWidth(240), false);
   assert.equal(harness.controller.setEntryWidth(0), true);
   assert.equal(harness.controller.getEntryWidth(), 64);
   assert.equal(harness.controller.setEntryWidth(9999), true);
   assert.equal(harness.controller.getEntryWidth(), 320);
+});
+
+test('bar height and font size are bounded, published and restored with the other preferences', () => {
+  assert.equal(clampBarHeight(0), 28);
+  assert.equal(clampBarHeight(28.4), 28);
+  assert.equal(clampBarHeight(39.6), 40);
+  assert.equal(clampBarHeight(999), 48);
+  assert.equal(clampBarHeight('garbage'), 30);
+  assert.equal(clampBarHeight(undefined), 30);
+  assert.equal(clampBarFontSize(1), 10);
+  assert.equal(clampBarFontSize(10.8), 11);
+  assert.equal(clampBarFontSize(14.24), 14);
+  assert.equal(clampBarFontSize(14.3), 14.5);
+  assert.equal(clampBarFontSize(99), 18);
+  assert.equal(clampBarFontSize(''), 11.5);
+  assert.equal(clampBarFontSize('garbage'), 11.5);
+
+  const legacy = createHarness();
+  assert.equal(legacy.controller.getBarHeight(), 30);
+  assert.equal(legacy.controller.getBarFontSize(), 11.5);
+  assert.equal(legacy.controller.getSnapshot().barHeight, 30);
+  assert.equal(legacy.controller.getSnapshot().barFontSize, 11.5);
+
+  const harness = createHarness({ initial: { panelId: null, sessionId: 'a' }, barHeight: 36, barFontSize: 14.5 });
+  const { controller } = harness;
+  assert.equal(controller.getBarHeight(), 36);
+  assert.equal(controller.getBarFontSize(), 14.5);
+  let notifications = 0;
+  controller.subscribe(() => { notifications += 1; });
+
+  assert.equal(controller.setBarHeight(36), false, 'unchanged values do not republish or persist');
+  assert.equal(controller.setBarFontSize(14.5), false);
+  assert.equal(notifications, 0);
+  assert.equal(harness.settingsSink.length, 0);
+
+  assert.equal(controller.setBarHeight(44), true);
+  assert.equal(controller.getBarHeight(), 44);
+  assert.equal(controller.getSnapshot().barHeight, 44);
+  assert.equal(controller.setBarFontSize(16.5), true);
+  assert.equal(controller.getBarFontSize(), 16.5);
+  assert.equal(controller.getSnapshot().barFontSize, 16.5);
+  assert.equal(notifications, 2);
+  assert.deepEqual(harness.settingsSink.at(-1), { maxVisible: 3, entryWidth: 160, barHeight: 44, barFontSize: 16.5 });
+
+  // Every preference returns to its default in one persisted reset.
+  assert.equal(controller.resetPreferences(), true);
+  assert.deepEqual(
+    {
+      maxVisible: controller.getMaxVisible(),
+      entryWidth: controller.getEntryWidth(),
+      barHeight: controller.getBarHeight(),
+      barFontSize: controller.getBarFontSize(),
+    },
+    { maxVisible: 3, entryWidth: 160, barHeight: 30, barFontSize: 11.5 },
+  );
+  assert.equal(controller.getSnapshot().barHeight, 30);
+  assert.equal(controller.getSnapshot().barFontSize, 11.5);
+  assert.deepEqual(harness.settingsSink.at(-1), { maxVisible: 3, entryWidth: 160, barHeight: 30, barFontSize: 11.5 });
+  assert.equal(controller.resetPreferences(), false);
+});
+
+test('stored bar preferences migrate old settings and clamp invalid values', () => {
+  resetStorage();
+  assert.deepEqual(loadSettings(), { maxVisible: 3, entryWidth: 160, barHeight: 30, barFontSize: 11.5 });
+  storage.set(SETTINGS_KEY, JSON.stringify({ maxVisible: 5, entryWidth: 200 }));
+  assert.deepEqual(loadSettings(), { maxVisible: 5, entryWidth: 200, barHeight: 30, barFontSize: 11.5 });
+  storage.set(SETTINGS_KEY, JSON.stringify({ barHeight: 999, barFontSize: 1 }));
+  assert.deepEqual(loadSettings(), { maxVisible: 3, entryWidth: 160, barHeight: 48, barFontSize: 10 });
+  saveSettings({ maxVisible: 99, entryWidth: -1, barHeight: 44.7, barFontSize: 15.26 });
+  assert.deepEqual(JSON.parse(storage.get(SETTINGS_KEY)), { maxVisible: 7, entryWidth: 64, barHeight: 45, barFontSize: 15.5 });
+  assert.deepEqual(loadSettings(), { maxVisible: 7, entryWidth: 64, barHeight: 45, barFontSize: 15.5 });
+  storage.set(SETTINGS_KEY, '{broken');
+  assert.deepEqual(loadSettings(), { maxVisible: 3, entryWidth: 160, barHeight: 30, barFontSize: 11.5 });
 });
 
 test('a failed restore drops that entry and keeps the rest usable', () => {

@@ -1,5 +1,21 @@
-import { DEFAULT_ENTRY_WIDTH, DEFAULT_VISIBLE, SETTINGS_KEY, STORE_KEY } from './constants.js';
-import { clampEntryWidth, clampVisible } from './utils.js';
+import {
+  DEFAULT_BAR_FONT_SIZE,
+  DEFAULT_BAR_HEIGHT,
+  DEFAULT_ENTRY_WIDTH,
+  DEFAULT_VISIBLE,
+  SETTINGS_KEY,
+  STORE_KEY,
+} from './constants.js';
+import { clampBarFontSize, clampBarHeight, clampEntryWidth, clampVisible } from './utils.js';
+
+function defaultSettings() {
+  return {
+    maxVisible: DEFAULT_VISIBLE,
+    entryWidth: DEFAULT_ENTRY_WIDTH,
+    barHeight: DEFAULT_BAR_HEIGHT,
+    barFontSize: DEFAULT_BAR_FONT_SIZE,
+  };
+}
 
 export function loadHistory() {
   try {
@@ -25,16 +41,18 @@ export function saveHistory(entries, index) {
 export function loadSettings() {
   try {
     if (typeof localStorage === 'undefined') {
-      return { maxVisible: DEFAULT_VISIBLE, entryWidth: DEFAULT_ENTRY_WIDTH };
+      return defaultSettings();
     }
     const raw = localStorage.getItem(SETTINGS_KEY);
     const parsed = raw === null ? null : JSON.parse(raw);
     return {
       maxVisible: parsed === null ? DEFAULT_VISIBLE : clampVisible(parsed.maxVisible),
       entryWidth: parsed === null ? DEFAULT_ENTRY_WIDTH : clampEntryWidth(parsed.entryWidth),
+      barHeight: parsed === null ? DEFAULT_BAR_HEIGHT : clampBarHeight(parsed.barHeight),
+      barFontSize: parsed === null ? DEFAULT_BAR_FONT_SIZE : clampBarFontSize(parsed.barFontSize),
     };
   } catch (error) {
-    return { maxVisible: DEFAULT_VISIBLE, entryWidth: DEFAULT_ENTRY_WIDTH };
+    return defaultSettings();
   }
 }
 
@@ -46,6 +64,8 @@ export function saveSettings(settings) {
       JSON.stringify({
         maxVisible: clampVisible(settings && settings.maxVisible),
         entryWidth: clampEntryWidth(settings && settings.entryWidth),
+        barHeight: clampBarHeight(settings && settings.barHeight),
+        barFontSize: clampBarFontSize(settings && settings.barFontSize),
       }),
     );
   } catch (error) {

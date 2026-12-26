@@ -1,5 +1,5 @@
 /** React surfaces for session marks: settings page, row controls and toast. */
-import { SM_ATTENTION_ID, SM_PAGE_SIZE, SM_TOGGLE_ID } from './constants.js';
+import { SM_ATTENTION_ID, SM_BAR_MODE_ID, SM_PAGE_SIZE, SM_TOGGLE_ID } from './constants.js';
 import {
   clampPageWindowStart,
   pickerKeyForOffset,
@@ -207,6 +207,7 @@ function createSessionMarksSettings(React, controller, t) {
       settingsSection(h, 'shortcuts', tr('config.shortcuts'), shortcutDisabledHint || tr('config.shortcutHint'),
         editor.row(SM_TOGGLE_ID, tr('shortcut.toggle')),
         editor.row(SM_ATTENTION_ID, tr('shortcut.attention')),
+        editor.row(SM_BAR_MODE_ID, tr('shortcut.barMode')),
       ),
     );
   };

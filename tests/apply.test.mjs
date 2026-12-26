@@ -202,6 +202,7 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
     'nav-history.history.next-message',
     'nav-history.history.prev-message',
     'nav-history.marks.attention',
+    'nav-history.marks.bar-mode',
     'nav-history.marks.toggle',
     'nav-history.presets.effort.down',
     'nav-history.presets.effort.up',
@@ -228,11 +229,16 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
   assert.equal(shortcutLabels['nav-history.presets.model-menu'], 'Nav History: shortcut.modelMenu');
   assert.equal(shortcutLabels['nav-history.marks.toggle'], 'Nav History: shortcut.toggle');
   assert.equal(shortcutLabels['nav-history.marks.attention'], 'Nav History: shortcut.attention');
+  assert.equal(shortcutLabels['nav-history.marks.bar-mode'], 'Nav History: shortcut.barMode');
   assert.equal(shortcutLabels['nav-history.session.prev'], 'Nav History: prevSession');
   assert.equal(shortcutLabels['nav-history.session.next'], 'Nav History: nextSession');
   const markToggle = registeredShortcuts.find((item) => item.id === 'nav-history.marks.toggle');
   assert.deepEqual(markToggle.defaults['desktop:windows'], { code: 'KeyS', modifiers: ['control', 'alt'] });
   assert.deepEqual(markToggle.defaults['web:windows'], { code: 'KeyS', modifiers: ['primary', 'alt'] });
+  const barMode = registeredShortcuts.find((item) => item.id === 'nav-history.marks.bar-mode');
+  assert.deepEqual(barMode.defaults['desktop:windows'], { code: 'KeyB', modifiers: ['control', 'alt'] });
+  assert.deepEqual(barMode.defaults['desktop:macos'], { code: 'KeyB', modifiers: ['control', 'alt'] });
+  assert.deepEqual(barMode.defaults['web:windows'], { code: 'KeyB', modifiers: ['primary', 'alt'] });
   for (const shortcut of registeredShortcuts) {
     if (/^nav-history\.presets\.slot[1-9]$/u.test(shortcut.id)
       || /^nav-history\.history\.(prev|next)-message$/u.test(shortcut.id)) {
@@ -248,6 +254,7 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
     // browser), while the model-menu opener adds a browser-safe default.
     if (shortcut.id === 'nav-history.presets.model-menu'
       || shortcut.id === 'nav-history.marks.attention'
+      || shortcut.id === 'nav-history.marks.bar-mode'
       || shortcut.id === 'nav-history.marks.toggle') {
       assert.ok(shortcut.defaults['web:windows']);
       assert.ok(shortcut.defaults['web:macos']);

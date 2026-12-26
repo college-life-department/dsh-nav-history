@@ -374,4 +374,11 @@ function installBarInsets(bar) {
   };
 }
 
-export { measureBarInsets, installBarInsets };
+export {
+  measureBarInsets,
+  installBarInsets,
+  barOwnerDocument,
+  barView,
+  barReadRect,
+  barColumn,
+};

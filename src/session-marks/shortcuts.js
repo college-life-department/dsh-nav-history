@@ -1,7 +1,7 @@
 /** Editable global shortcuts for marking the active session and opening its attention list. */
 import { registerPluginShortcut } from '../shortcuts.js';
 import { LABEL_PREFIX } from '../constants.js';
-import { SM_ATTENTION_ID, SM_REGIONS, SM_TOGGLE_ID } from './constants.js';
+import { SM_ATTENTION_ID, SM_BAR_MODE_ID, SM_REGIONS, SM_TOGGLE_ID } from './constants.js';
 
 /** Desktop Ctrl+Alt+S (mark/unmark); the Web runtime needs a primary-modifier chord. */
 function toggleBinding() {
@@ -27,7 +27,19 @@ function attentionBinding() {
   };
 }
 
-function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel) {
+/** Ctrl+Alt+B on desktop switches the bottom bar between its two modes. */
+function barModeBinding() {
+  const desktop = { code: 'KeyB', modifiers: ['control', 'alt'] };
+  const web = { code: 'KeyB', modifiers: ['primary', 'alt'] };
+  return {
+    'desktop:windows': { ...desktop, modifiers: desktop.modifiers.slice() },
+    'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
+    'web:windows': { ...web, modifiers: web.modifiers.slice() },
+    'web:macos': { ...web, modifiers: web.modifiers.slice() },
+  };
+}
+
+function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel, barMode) {
   if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
   const disposers = [];
 
@@ -68,6 +80,13 @@ function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, his
     if (historyPanel && typeof historyPanel.toggle === 'function') historyPanel.toggle();
     else controller.toggleMarkPicker();
   }, attentionBinding());
+
+  add(SM_BAR_MODE_ID, 'shortcut.barMode', [
+    'bottom bar mode', 'toggle bottom bar', 'pinned conversations', 'browse history bar',
+    '切换底栏', '底栏模式', '标记会话栏', '浏览历史栏',
+  ], () => {
+    if (barMode && typeof barMode.toggle === 'function') barMode.toggle();
+  }, barModeBinding());
 
   return () => {
     for (const dispose of disposers.splice(0)) {

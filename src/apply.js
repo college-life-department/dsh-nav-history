@@ -140,6 +140,8 @@ export function createClientModule(React) {
       limit: LIMIT,
       maxVisible: settings.maxVisible,
       entryWidth: settings.entryWidth,
+      barHeight: settings.barHeight,
+      barFontSize: settings.barFontSize,
       readLocation: () => readLocation(ctx),
       openSession: (sessionId) => {
         if (ctx.uiWorkspace && typeof ctx.uiWorkspace.openSession === 'function') {
@@ -512,7 +514,7 @@ export function createClientModule(React) {
       ));
       disposers.push(installGated(
         marksGate,
-        () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel),
+        () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel, barMode),
       ));
       /* Native session context-menu row: the shared menu supplies the row
          style, separators and keyboard handling, so the mark action matches
@@ -591,6 +593,8 @@ export function createClientModule(React) {
       entries: controller.getSnapshot().length,
       maxVisible: controller.getMaxVisible(),
       entryWidth: controller.getEntryWidth(),
+      barHeight: controller.getBarHeight(),
+      barFontSize: controller.getBarFontSize(),
       tools: toolStore.snapshot(),
     });
     if (typeof window !== 'undefined') {
@@ -602,6 +606,8 @@ export function createClientModule(React) {
             index: controller.index(),
             maxVisible: controller.getMaxVisible(),
             entryWidth: controller.getEntryWidth(),
+            barHeight: controller.getBarHeight(),
+            barFontSize: controller.getBarFontSize(),
             entries: controller.entries(),
           }),
           back: controller.back,

@@ -129,6 +129,13 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
       };
     }, []);
 
+    // Position is measured against the live conversation column, not guessed
+    // from window width, so native/drawer sidebars and their slide animations
+    // all move the HUD to the same lower-left corner as the column.
+    useLayoutEffect(() => {
+      return installHudPosition(rootRef.current);
+    }, []);
+
     const open = panel.isOpen();
     const snapshot = nav.getSnapshot();
     const history = Array.isArray(snapshot.history) ? snapshot.history : [];

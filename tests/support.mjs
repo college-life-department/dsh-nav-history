@@ -149,6 +149,8 @@ export function createHarness(options = {}) {
     limit: options.limit ?? 10,
     maxVisible: options.maxVisible,
     entryWidth: options.entryWidth,
+    barHeight: options.barHeight,
+    barFontSize: options.barFontSize,
     readLocation: () => ({ ...location }),
     openSession: (sessionId) => {
       calls.push(['open', sessionId]);

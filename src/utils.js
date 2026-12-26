@@ -1,8 +1,16 @@
 import {
+  BAR_FONT_SIZE_STEP,
+  BAR_HEIGHT_STEP,
+  DEFAULT_BAR_FONT_SIZE,
+  DEFAULT_BAR_HEIGHT,
   DEFAULT_ENTRY_WIDTH,
   DEFAULT_VISIBLE,
+  MAX_BAR_FONT_SIZE,
+  MAX_BAR_HEIGHT,
   MAX_ENTRY_WIDTH,
   MAX_VISIBLE,
+  MIN_BAR_FONT_SIZE,
+  MIN_BAR_HEIGHT,
   MIN_ENTRY_WIDTH,
   MIN_VISIBLE,
   WIDTH_STEP,
@@ -117,6 +125,24 @@ function clampEntryWidth(value) {
   return Math.min(MAX_ENTRY_WIDTH, Math.max(MIN_ENTRY_WIDTH, snapped));
 }
 
+/** Coerce the bottom bar height, in integer CSS pixels. */
+function clampBarHeight(value) {
+  if (value === null || value === undefined || value === '') return DEFAULT_BAR_HEIGHT;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return DEFAULT_BAR_HEIGHT;
+  const snapped = Math.round(numeric / BAR_HEIGHT_STEP) * BAR_HEIGHT_STEP;
+  return Math.min(MAX_BAR_HEIGHT, Math.max(MIN_BAR_HEIGHT, snapped));
+}
+
+/** Coerce the bottom bar font size, snapped to half-pixel steps. */
+function clampBarFontSize(value) {
+  if (value === null || value === undefined || value === '') return DEFAULT_BAR_FONT_SIZE;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return DEFAULT_BAR_FONT_SIZE;
+  const snapped = Math.round(numeric / BAR_FONT_SIZE_STEP) * BAR_FONT_SIZE_STEP;
+  return Math.min(MAX_BAR_FONT_SIZE, Math.max(MIN_BAR_FONT_SIZE, snapped));
+}
+
 export {
   isNonEmptyString,
   entryKey,
@@ -126,4 +152,6 @@ export {
   resolveSessionLabel,
   clampVisible,
   clampEntryWidth,
+  clampBarHeight,
+  clampBarFontSize,
 };

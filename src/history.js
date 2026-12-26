@@ -63,10 +63,24 @@ function createNavHistory(options) {
     return items;
   }
 
+  /** Every recorded stop, oldest first; the cursor says which one is active. */
+  function historyItems() {
+    return entries.map((entry, cursor) => ({
+      index: cursor,
+      label: describe(entry),
+      kind: entry.panelId !== null ? 'panel' : 'session',
+      panelId: entry.panelId,
+      sessionId: entry.sessionId,
+      at: entry.at,
+      active: cursor === index,
+    }));
+  }
+
   function publish(force) {
     const location = current();
     const top = entries[index];
     const items = windowItems();
+    const history = historyItems();
     const next = {
       index,
       length: entries.length,
@@ -79,8 +93,9 @@ function createNavHistory(options) {
       maxVisible,
       entryWidth,
       items,
+      history,
     };
-    const signature = items.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.label}`).join('|');
+    const signature = `${items.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.label}`).join('|')}#${history.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.kind}:${item.label}`).join('|')}`;
     if (
       !force &&
       snapshot !== null &&
@@ -197,6 +212,36 @@ function createNavHistory(options) {
     }
   }
 
+  /**
+   * Open a marked conversation like any other visit: leave a whole-page panel
+   * first, then record the landing. Clicking the page we are already on is a
+   * no-op and must not grow the history. Session and panel writes happen
+   * under the same guard as a restore so no hybrid intermediate is recorded.
+   */
+  function openSession(sessionId) {
+    if (!isNonEmptyString(sessionId)) return false;
+    const target = { panelId: null, sessionId };
+    if (entryKey(current()) === entryKey(target)) return false;
+    applying = `pin:${sessionId}`;
+    let failure = null;
+    try {
+      const before = current();
+      if (before.sessionId !== sessionId) options.openSession(sessionId);
+      if (before.panelId !== null) options.selectPanel(null);
+    } catch (error) {
+      failure = error;
+    }
+    applying = null;
+    if (failure !== null) {
+      console.warn('[nav-history] open marked session failed:', failure);
+      if (typeof options.onError === 'function') options.onError(failure);
+      return false;
+    }
+    const pushed = push(current());
+    publish(pushed ? true : undefined);
+    return pushed;
+  }
+
   function back() {
     if (index <= 0) return false;
     index -= 1;
@@ -305,6 +350,7 @@ function createNavHistory(options) {
     back,
     forward,
     jumpTo,
+    openSession,
     setMaxVisible,
     getMaxVisible,
     setEntryWidth,

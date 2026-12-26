@@ -27,7 +27,7 @@ function attentionBinding() {
   };
 }
 
-function registerSessionMarkShortcuts(shortcuts, controller, t, preferences) {
+function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel) {
   if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
   const disposers = [];
 
@@ -63,8 +63,11 @@ function registerSessionMarkShortcuts(shortcuts, controller, t, preferences) {
   }, toggleBinding());
 
   add(SM_ATTENTION_ID, 'shortcut.attention', [
-    'attention', 'next attention', 'next completed session', '关注', '下一个关注', '已完成会话', '待处理会话', '~',
-  ], () => { controller.toggleMarkPicker(); }, attentionBinding());
+    'attention', 'history', 'browse history', '浏览历史', '历史记录', '关注', '~',
+  ], () => {
+    if (historyPanel && typeof historyPanel.toggle === 'function') historyPanel.toggle();
+    else controller.toggleMarkPicker();
+  }, attentionBinding());
 
   return () => {
     for (const dispose of disposers.splice(0)) {

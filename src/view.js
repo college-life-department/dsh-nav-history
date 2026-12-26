@@ -163,12 +163,14 @@ function createNavIcon(React) {
 }
 
 /**
- * Bottom history strip: arrows, the visible window of pages and the n/m counter.
+ * Bottom navigation strip: back/forward arrows and the marked-conversation
+ * dock. Without a marks controller it keeps the original history-window
+ * rendering for embedders and tests that mount the bar on its own.
  * `gate` carries the tool's on/off state: when the navigation tool is switched
  * off the strip renders nothing, but the slot stays registered so flipping the
  * switch back on restores it without a reload.
  */
-function createNavBar(React, controller, fallbackT, gate, preferences) {
+function createNavBar(React, controller, fallbackT, gate, preferences, marks, marksT, marksGate, barMode) {
   const h = React.createElement;
   const NavIcon = createNavIcon(React);
   // The ref callback is created once so React only calls it on mount/unmount;
@@ -206,9 +208,14 @@ function createNavBar(React, controller, fallbackT, gate, preferences) {
   };
   return function NavBar(props) {
     const t = props && typeof props.t === 'function' ? props.t : fallbackT;
+    const pinT = typeof marksT === 'function' ? marksT : t;
     const [enabled, setEnabled] = React.useState(() => (gate ? gate.enabled() : true));
     const [snapshot, setSnapshot] = React.useState(controller.getSnapshot());
     const [, refreshShortcuts] = React.useState(0);
+    const [pinned, setPinned] = React.useState(() => (marks && typeof marks.getPinnedEntries === 'function' ? marks.getPinnedEntries() : []));
+    const [marksEnabled, setMarksEnabled] = React.useState(() => (marksGate ? marksGate.enabled() : true));
+    const [historyDock, setHistoryDock] = React.useState(() => (barMode ? barMode.isHistory() : false));
+    const [menuOpen, setMenuOpen] = React.useState(false);
     React.useEffect(() => {
       let alive = true;
       const refresh = () => {
@@ -216,15 +223,56 @@ function createNavBar(React, controller, fallbackT, gate, preferences) {
       };
       const off = controller.subscribe(refresh);
       const offShortcuts = preferences?.subscribe(() => refreshShortcuts((version) => version + 1));
+      const offBarMode = barMode ? barMode.subscribe(() => {
+        if (alive) setHistoryDock(barMode.isHistory());
+      }) : null;
       const offGate = gate ? gate.subscribe(() => setEnabled(gate.enabled())) : null;
       refresh();
       return () => {
         alive = false;
         off();
         offShortcuts?.();
+        if (typeof offBarMode === 'function') offBarMode();
         if (typeof offGate === 'function') offGate();
       };
     }, []);
+    React.useEffect(() => {
+      if (!marks || typeof marks.subscribe !== 'function') return undefined;
+      let alive = true;
+      const refresh = () => {
+        if (alive) setPinned(typeof marks.getPinnedEntries === 'function' ? marks.getPinnedEntries() : []);
+      };
+      const off = marks.subscribe(refresh);
+      const offGate = marksGate ? marksGate.subscribe(() => {
+        if (alive) setMarksEnabled(marksGate.enabled());
+      }) : null;
+      refresh();
+      return () => {
+        alive = false;
+        off();
+        if (typeof offGate === 'function') offGate();
+      };
+    }, []);
+    React.useEffect(() => {
+      if (!menuOpen || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+      const outside = (event) => {
+        const target = event && event.target;
+        if (target && typeof target.closest === 'function' && target.closest('[data-dsh-nav-history="more"]')) return;
+        setMenuOpen(false);
+      };
+      const escape = (event) => {
+        if (!event || event.key !== 'Escape') return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        setMenuOpen(false);
+      };
+      document.addEventListener('pointerdown', outside, true);
+      document.addEventListener('keydown', escape, true);
+      return () => {
+        document.removeEventListener('pointerdown', outside, true);
+        document.removeEventListener('keydown', escape, true);
+      };
+    }, [menuOpen]);
 
     if (!enabled) return null;
 
@@ -267,7 +315,124 @@ function createNavBar(React, controller, fallbackT, gate, preferences) {
       h('span', { className: 'dnh-sep', 'aria-hidden': 'true' }),
     ];
 
-    if (snapshot.items.length <= 1) {
+    const pinIcon = (state, key) => {
+      if (state === 'running') {
+        return h('svg', {
+          key,
+          className: 'dnh-pin-spinner',
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        },
+          h('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, opacity: 0.22 }),
+          h('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', strokeDasharray: '16 41' }),
+        );
+      }
+      if (state === 'waiting' || state === 'failed' || state === 'completed') {
+        return h('span', {
+          key,
+          className: 'smk-state-dot dnh-pin-dot',
+          'data-state': state === 'completed' ? 'done' : state === 'failed' ? 'error' : 'warning',
+          'aria-hidden': 'true',
+        });
+      }
+      return null;
+    };
+    const statusTitle = (entry) => (entry.status && entry.status !== 'idle'
+      ? `${entry.title || pinT('history.emptyLabel')} · ${pinT(`pin.status.${entry.status}`)}`
+      : (entry.title || pinT('history.emptyLabel')));
+    const openPinned = (sessionId) => {
+      setMenuOpen(false);
+      if (typeof controller.openSession === 'function') controller.openSession(sessionId);
+      else if (typeof marks.open === 'function') marks.open(sessionId);
+    };
+    const removePinned = (sessionId) => {
+      marks.toggle(sessionId);
+      setMenuOpen(false);
+    };
+
+    if (marks && !historyDock) {
+      const list = marksEnabled ? pinned : [];
+      const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
+      const hidden = list.slice(visible.length);
+      if (list.length === 0) {
+        children.push(h('span', { key: 'pin-empty', className: 'dnh-pin-empty' }, pinT('pin.empty')));
+      }
+      for (const entry of visible) {
+        const label = entry.title || pinT('history.untitled');
+        children.push(h('div', {
+          key: `pin-${entry.sessionId}`,
+          className: 'dnh-pin',
+          style: { maxWidth: `${snapshot.entryWidth}px` },
+          'data-session-mark': entry.sessionId,
+          'data-state': entry.status,
+        },
+          h('button', {
+            type: 'button',
+            className: 'dnh-item dnh-pin-main',
+            title: statusTitle(entry),
+            'data-session-id': entry.sessionId,
+            onClick: () => openPinned(entry.sessionId),
+          },
+            pinIcon(entry.status, 'state'),
+            h('span', { className: 'dnh-pin-title' }, label),
+          ),
+          h('button', {
+            type: 'button',
+            className: 'dnh-pin-remove',
+            title: pinT('pin.unmark'),
+            'aria-label': `${pinT('pin.unmark')} ${label}`,
+            onClick: (event) => {
+              event?.stopPropagation?.();
+              removePinned(entry.sessionId);
+            },
+          }, '×'),
+        ));
+      }
+      if (hidden.length > 0) {
+        const moreLabel = `${pinT('pin.more')} ${hidden.length}`;
+        children.push(h('div', { key: 'pin-more', className: 'dnh-more-wrap', 'data-dsh-nav-history': 'more' },
+          h('button', {
+            type: 'button',
+            className: 'dnh-item dnh-more-btn',
+            title: pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+            'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+            'aria-haspopup': 'menu',
+            'aria-expanded': menuOpen,
+            onClick: () => setMenuOpen((current) => !current),
+          }, moreLabel),
+          menuOpen ? h('div', {
+            className: 'dnh-more-menu',
+            role: 'menu',
+            'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+          },
+            h('div', { className: 'dnh-more-head' }, pinT('pin.moreTitle').replace('{count}', String(hidden.length))),
+            ...hidden.map((entry) => {
+              const label = entry.title || pinT('history.untitled');
+              return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
+                h('button', {
+                  type: 'button',
+                  role: 'menuitem',
+                  className: 'dnh-more-main',
+                  title: statusTitle(entry),
+                  'data-session-id': entry.sessionId,
+                  onClick: () => openPinned(entry.sessionId),
+                }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),
+                h('button', {
+                  type: 'button',
+                  className: 'dnh-more-remove',
+                  title: pinT('pin.unmark'),
+                  'aria-label': `${pinT('pin.unmark')} ${label}`,
+                  onClick: () => removePinned(entry.sessionId),
+                }, '×'),
+              );
+            }),
+          ) : null,
+        ));
+      }
+    } else if (snapshot.items.length <= 1) {
       const current = snapshot.items[0];
       children.push(
         h(
@@ -301,7 +466,7 @@ function createNavBar(React, controller, fallbackT, gate, preferences) {
       }
     }
 
-    if (count !== '') {
+    if ((!marks || historyDock) && count !== '') {
       children.push(h('span', { key: 'count', className: 'dnh-count', 'aria-hidden': 'true' }, count));
     }
 

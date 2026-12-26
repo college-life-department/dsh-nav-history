@@ -5,6 +5,9 @@ import { ReactStub, findAll, renderNode, resetStorage, storage } from './support
 
 test('apply registers the bottom bar, shortcuts and tracking subscriptions', () => {
   resetStorage();
+  // One marked conversation keeps the bottom bar in its pinned-session form,
+  // so the shared entry-width preference can still be observed on a bar chip.
+  storage.set('dsh.nav-history.marks.v1', JSON.stringify({ version: 1, ids: ['s2'] }));
   /* Slot commands only exist for occupied slots; seed all nine so this
      integration test keeps covering the full preset catalog. */
   storage.set('dsh.model-presets.v1', JSON.stringify({

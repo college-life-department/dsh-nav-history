@@ -23,6 +23,7 @@ const MODULES = [
   'src/utils.js',
   'src/session-navigation.js',
   'src/storage.js',
+  'src/bar-mode.js',
   'src/toolset/constants.js',
   'src/toolset/locales.js',
   'src/toolset/storage.js',
@@ -59,6 +60,7 @@ const MODULES = [
   'src/session-marks/controller.js',
   'src/session-marks/shortcuts.js',
   'src/session-marks/view.js',
+  'src/history-panel.js',
   'src/apply.js',
 ];
 

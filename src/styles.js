@@ -18,7 +18,9 @@ const CSS = `
     color: var(--dsw-alias-label-secondary);
     background: var(--dsw-alias-bg-base);
     border-top: 1px solid var(--dsw-alias-border-l1);
-    overflow: hidden;
+    position: relative;
+    z-index: 2100;
+    overflow: visible;
     user-select: none;
   }
   .dnh-btn {
@@ -106,6 +108,175 @@ const CSS = `
     padding-left: 10px;
     font-variant-numeric: tabular-nums;
     opacity: 0.6;
+  }
+  .dnh-pin {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .dnh-pin-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 4px 24px 4px 8px;
+  }
+  .dnh-pin-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dnh-pin-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+  }
+  .dnh-pin-spinner {
+    flex: none;
+    color: var(--dsw-alias-label-secondary);
+    animation: dnh-pin-spin 1.45s linear infinite;
+  }
+  @keyframes dnh-pin-spin {
+    to { transform: rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dnh-pin-spinner { animation: none; }
+  }
+  .dnh-pin-remove {
+    appearance: none;
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--dsw-alias-label-tertiary);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .dnh-pin:hover .dnh-pin-remove,
+  .dnh-pin:focus-within .dnh-pin-remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .dnh-pin-remove:hover {
+    background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2));
+    color: var(--dsw-alias-label-primary);
+  }
+  .dnh-pin-remove:focus-visible,
+  .dnh-more-btn:focus-visible,
+  .dnh-more-main:focus-visible,
+  .dnh-more-remove:focus-visible {
+    outline: 2px solid var(--dsw-alias-brand-primary);
+    outline-offset: -1px;
+  }
+  .dnh-pin-empty {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 4px;
+    font-size: 11.5px;
+    opacity: 0.62;
+  }
+  .dnh-more-wrap {
+    position: relative;
+    flex: none;
+  }
+  .dnh-more-btn {
+    font-variant-numeric: tabular-nums;
+  }
+  .dnh-more-menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 2300;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: max-content;
+    min-width: 210px;
+    max-width: min(300px, calc(100vw - 24px));
+    max-height: min(320px, 60vh);
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
+    border-radius: 10px;
+    background: var(--dsw-alias-bg-layer-2);
+    box-shadow: var(--dsw-elevation-prominent);
+    color: var(--dsw-alias-label-secondary);
+  }
+  .dnh-more-head {
+    padding: 5px 8px 6px;
+    font-size: 11px;
+    color: var(--dsw-alias-label-tertiary);
+    white-space: nowrap;
+  }
+  .dnh-more-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    border-radius: 6px;
+  }
+  .dnh-more-row:hover {
+    background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+  }
+  .dnh-more-main {
+    appearance: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--dsw-alias-label-secondary);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+  }
+  .dnh-more-main:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+  .dnh-more-remove {
+    appearance: none;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-right: 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--dsw-alias-label-tertiary);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .dnh-more-remove:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.16));
   }
   .dnh-cfg-width {
     display: grid;

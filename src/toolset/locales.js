@@ -42,9 +42,9 @@ const toolZh = {
   'keys.issue.unsupported-browser': '当前浏览器不支持这个组合。',
   'keys.issue.modifier-required': '这个组合需要修饰键。',
   'keys.issue.unsupported-key': '当前环境不支持这组按键。',
-  'tool.nav.title': '导航历史',
-  'tool.nav.desc': '在底栏访问最近浏览的页面，用快捷键后退或前进。',
-  'tool.nav.summary': '显示 {count} 条 · 宽 {width} px',
+  'tool.nav.title': '标记会话与导航',
+  'tool.nav.desc': '底栏固定显示标记过的会话及其实时状态，点击即可打开。← / → 后退或前进，仍可浏览会话和插件整页。',
+  'tool.nav.summary': '底栏最多 {count} 个 · 宽 {width} px',
 
   'tool.presets.title': '常用模型配置',
   'tool.presets.desc': '保存常用的模型和思考档位，通过模型菜单或快捷键切换。',
@@ -52,7 +52,7 @@ const toolZh = {
   'tool.presets.summaryEmpty': '尚未添加槽位',
 
   'tool.marks.title': '会话标记',
-  'tool.marks.desc': '标记侧栏会话，在关注列表中查看已标记、进行中或已完成待查看的会话。',
+  'tool.marks.desc': '标记会话后固定到底栏，显示运行、等待处理、失败未读和完成未读状态。小旗子打开完整浏览历史。',
   'tool.marks.summary': '已标记 {count} 个会话',
   'tool.marks.summaryEmpty': '尚未标记 · 从会话行菜单或悬停旗帜开始',
 };
@@ -95,9 +95,9 @@ const toolEn = {
   'keys.issue.unsupported-browser': 'This browser does not support that combination.',
   'keys.issue.modifier-required': 'This combination needs a modifier.',
   'keys.issue.unsupported-key': 'These keys are unsupported in this environment.',
-  'tool.nav.title': 'Navigation history',
-  'tool.nav.desc': 'Revisit recent pages from the bottom bar. Use shortcuts to go back or forward.',
-  'tool.nav.summary': 'Showing {count} · {width} px wide',
+  'tool.nav.title': 'Marked conversations and navigation',
+  'tool.nav.desc': 'The bottom bar pins marked conversations with live status; click one to open it. ← / → still go back and forward across conversations and full-page plugins.',
+  'tool.nav.summary': 'Up to {count} marked · {width} px wide',
 
   'tool.presets.title': 'Model presets',
   'tool.presets.desc': 'Save a model and its thinking effort together, then switch from the model menu or with a shortcut.',
@@ -105,7 +105,7 @@ const toolEn = {
   'tool.presets.summaryEmpty': 'No saved slots',
 
   'tool.marks.title': 'Session marks',
-  'tool.marks.desc': 'Mark sidebar sessions and see marks, running sessions and unread completions in the attention list.',
+  'tool.marks.desc': 'Marked conversations stay in the bottom bar with running, waiting, unread failure and unread completion states. The flag opens full browse history.',
   'tool.marks.summary': '{count} marked sessions',
   'tool.marks.summaryEmpty': 'No marks yet — start from a row menu or hover flag',
 };

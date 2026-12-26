@@ -21,10 +21,10 @@ window.__ModuleLoader__.load({
   const MAX_ENTRY_WIDTH = 320;
   const WIDTH_STEP = 8;
   const DEFAULT_ENTRY_WIDTH = 160;
-
+  
   /** Client services this plugin reads; kept next to the constants for one place to change. */
   const INJECT = ['slots', 'locale', 'layout', 'uiWorkspace', 'sessions', 'workspaces', 'shortcuts', 'contextMenus', 'uiSession', 'uiSession.sessionStatus'];
-
+  
   /**
    * Command ids follow `nav-history.<tool>.<action>`. The settings list sorts by
    * id, so the tool segment keeps every shortcut of one tool adjacent to the
@@ -44,7 +44,7 @@ window.__ModuleLoader__.load({
     nextSession: 'nav-history.session.next',
     focusInput: 'nav-history.basic.focus-input',
   };
-
+  
   /** Ids used before the per-tool prefix: their stored overrides are migrated once. */
   const LEGACY_COMMAND_IDS = {
     back: 'nav-history.back',
@@ -65,44 +65,44 @@ window.__ModuleLoader__.load({
     back: '后退',
     forward: '前进',
     empty: '暂无历史',
-    bar: '页面历史导航',
+    bar: '标记会话与浏览历史导航',
     count: '{index}/{total}',
     prevMessage: '上一条用户消息',
     nextMessage: '下一条用户消息',
     prevSession: '工作区上一个会话',
     nextSession: '工作区下一个会话',
     focusInput: '聚焦会话输入框',
-
-    'config.title': '导航历史',
+  
+    'config.title': '标记会话与导航',
     'config.groupDisplay': '显示',
     'config.groupShortcuts': '快捷键',
     'config.reset': '恢复默认',
-    'config.maxVisible': '最多显示条目数',
-    'config.hint': '选 1 只显示当前页。增加条数后可点击相邻页面跳转。',
-    'config.entryWidth': '条目最大宽度',
+    'config.maxVisible': '底栏最多显示标记数',
+    'config.hint': '超出的标记会话收进「更多」菜单。点击底栏会话直接打开；悬停 × 或再按一次标记快捷键取消标记。',
+    'config.entryWidth': '标记会话最大宽度',
     'config.widthValue': '{width} px',
     'config.widthHint': '范围为 {min}–{max} 像素，超长标题以省略号显示。',
   };
-
+  
   const en = {
     back: 'Back',
     forward: 'Forward',
     empty: 'No history',
-    bar: 'Navigation history',
+    bar: 'Marked conversations and browse history',
     count: '{index}/{total}',
     prevMessage: 'Previous user message',
     nextMessage: 'Next user message',
     prevSession: 'Previous workspace session',
     nextSession: 'Next workspace session',
     focusInput: 'Focus the session message box',
-
-    'config.title': 'Navigation history',
+  
+    'config.title': 'Marked conversations and navigation',
     'config.groupDisplay': 'Display',
     'config.groupShortcuts': 'Shortcuts',
     'config.reset': 'Restore defaults',
-    'config.maxVisible': 'Maximum visible entries',
-    'config.hint': 'Choose 1 to show only the current page. Higher values include nearby pages you can click.',
-    'config.entryWidth': 'Maximum entry width',
+    'config.maxVisible': 'Maximum marked conversations in the bottom bar',
+    'config.hint': 'Extra marked conversations move into More. Click a conversation to open it; unmark it with its × on hover or by pressing the mark shortcut again.',
+    'config.entryWidth': 'Maximum marked conversation width',
     'config.widthValue': '{width} px',
     'config.widthHint': 'Choose {min}–{max} px. Longer titles end in an ellipsis.',
   };
@@ -127,7 +127,9 @@ window.__ModuleLoader__.load({
       color: var(--dsw-alias-label-secondary);
       background: var(--dsw-alias-bg-base);
       border-top: 1px solid var(--dsw-alias-border-l1);
-      overflow: hidden;
+      position: relative;
+      z-index: 2100;
+      overflow: visible;
       user-select: none;
     }
     .dnh-btn {
@@ -216,6 +218,175 @@ window.__ModuleLoader__.load({
       font-variant-numeric: tabular-nums;
       opacity: 0.6;
     }
+    .dnh-pin {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+    .dnh-pin-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 4px 24px 4px 8px;
+    }
+    .dnh-pin-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dnh-pin-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+    }
+    .dnh-pin-spinner {
+      flex: none;
+      color: var(--dsw-alias-label-secondary);
+      animation: dnh-pin-spin 1.45s linear infinite;
+    }
+    @keyframes dnh-pin-spin {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dnh-pin-spinner { animation: none; }
+    }
+    .dnh-pin-remove {
+      appearance: none;
+      position: absolute;
+      right: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 20px;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--dsw-alias-label-tertiary);
+      font: inherit;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .dnh-pin:hover .dnh-pin-remove,
+    .dnh-pin:focus-within .dnh-pin-remove {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .dnh-pin-remove:hover {
+      background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2));
+      color: var(--dsw-alias-label-primary);
+    }
+    .dnh-pin-remove:focus-visible,
+    .dnh-more-btn:focus-visible,
+    .dnh-more-main:focus-visible,
+    .dnh-more-remove:focus-visible {
+      outline: 2px solid var(--dsw-alias-brand-primary);
+      outline-offset: -1px;
+    }
+    .dnh-pin-empty {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 4px;
+      font-size: 11.5px;
+      opacity: 0.62;
+    }
+    .dnh-more-wrap {
+      position: relative;
+      flex: none;
+    }
+    .dnh-more-btn {
+      font-variant-numeric: tabular-nums;
+    }
+    .dnh-more-menu {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 8px);
+      z-index: 2300;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      width: max-content;
+      min-width: 210px;
+      max-width: min(300px, calc(100vw - 24px));
+      max-height: min(320px, 60vh);
+      overflow-y: auto;
+      padding: 5px;
+      border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
+      border-radius: 10px;
+      background: var(--dsw-alias-bg-layer-2);
+      box-shadow: var(--dsw-elevation-prominent);
+      color: var(--dsw-alias-label-secondary);
+    }
+    .dnh-more-head {
+      padding: 5px 8px 6px;
+      font-size: 11px;
+      color: var(--dsw-alias-label-tertiary);
+      white-space: nowrap;
+    }
+    .dnh-more-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      border-radius: 6px;
+    }
+    .dnh-more-row:hover {
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+    }
+    .dnh-more-main {
+      appearance: none;
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--dsw-alias-label-secondary);
+      font: inherit;
+      font-size: 12px;
+      line-height: 1.2;
+      text-align: left;
+      cursor: pointer;
+    }
+    .dnh-more-main:hover {
+      color: var(--dsw-alias-label-primary);
+    }
+    .dnh-more-remove {
+      appearance: none;
+      flex: none;
+      width: 24px;
+      height: 24px;
+      margin-right: 2px;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--dsw-alias-label-tertiary);
+      font: inherit;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .dnh-more-remove:hover {
+      color: var(--dsw-alias-label-primary);
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.16));
+    }
     .dnh-cfg-width {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -245,20 +416,20 @@ window.__ModuleLoader__.load({
   function isNonEmptyString(value) {
     return typeof value === 'string' && value !== '';
   }
-
+  
   function entryKey(entry) {
     if (entry === null || entry === undefined) return '';
     const panel = entry.panelId === null || entry.panelId === undefined ? 'c' : `p:${entry.panelId}`;
     const session = entry.sessionId === null || entry.sessionId === undefined ? '' : entry.sessionId;
     return `${panel}|${session}`;
   }
-
+  
   function shorten(value, limit) {
     if (typeof value !== 'string') return '';
     const max = typeof limit === 'number' ? limit : 42;
     return value.length > max ? `${value.slice(0, max - 1)}…` : value;
   }
-
+  
   /** Current (panelId, sessionId). Panel is authoritative; the session is the retained main view. */
   function readLocation(ctx) {
     let panelId = null;
@@ -270,7 +441,7 @@ window.__ModuleLoader__.load({
     } catch (error) {
       panelId = null;
     }
-
+  
     let sessionId = null;
     try {
       const selection = ctx.uiWorkspace && ctx.uiWorkspace.selection;
@@ -279,7 +450,7 @@ window.__ModuleLoader__.load({
     } catch (error) {
       sessionId = null;
     }
-
+  
     if (sessionId === null) {
       // Documented fallback: the session currently retained by the main view.
       try {
@@ -296,10 +467,10 @@ window.__ModuleLoader__.load({
         sessionId = null;
       }
     }
-
+  
     return { panelId, sessionId };
   }
-
+  
   /** Localized label of a registered whole-page panel, or its id as a fallback. */
   function resolvePanelLabel(ctx, panelId) {
     try {
@@ -316,7 +487,7 @@ window.__ModuleLoader__.load({
     }
     return shorten(panelId);
   }
-
+  
   /** Title of a session row; falls back to the raw id. */
   function resolveSessionLabel(ctx, sessionId) {
     try {
@@ -333,7 +504,7 @@ window.__ModuleLoader__.load({
     }
     return shorten(sessionId);
   }
-
+  
   /** Coerce a stored preference into the allowed 1..MAX_VISIBLE range. */
   function clampVisible(value) {
     if (value === null || value === undefined || value === '') return DEFAULT_VISIBLE;
@@ -341,7 +512,7 @@ window.__ModuleLoader__.load({
     if (!Number.isFinite(numeric)) return DEFAULT_VISIBLE;
     return Math.min(MAX_VISIBLE, Math.max(MIN_VISIBLE, Math.round(numeric)));
   }
-
+  
   /** Coerce a stored preference into the allowed MIN..MAX entry width, snapped to the slider step. */
   function clampEntryWidth(value) {
     if (value === null || value === undefined || value === '') return DEFAULT_ENTRY_WIDTH;
@@ -360,7 +531,7 @@ window.__ModuleLoader__.load({
       return undefined;
     }
   }
-
+  
   function sessionList(ctx) {
     const sessions = service(ctx, 'sessions');
     if (!sessions || !sessions.list || typeof sessions.list.getSnapshot !== 'function') return null;
@@ -370,7 +541,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function workspaceList(ctx) {
     const workspaces = service(ctx, 'workspaces');
     if (!workspaces || !workspaces.list || typeof workspaces.list.getSnapshot !== 'function') return null;
@@ -380,7 +551,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   /**
    * The browser's actual rendered row order, read from the session row keys DSH
    * puts in the sidebar. This is authoritative for the selected sort mode,
@@ -405,7 +576,7 @@ window.__ModuleLoader__.load({
     }
     return ids;
   }
-
+  
   /**
    * Rendered Workspace-browser rows in document order. Group headers let a
    * caller place a collapsed group's hidden sessions back inside that group
@@ -434,7 +605,7 @@ window.__ModuleLoader__.load({
     }
     return rows.length > 0 ? rows : null;
   }
-
+  
   /**
    * All workspace sessions in the order the Workspace browser presents them.
    * Rendered rows keep their exact order; each group's not-yet-rendered members
@@ -454,13 +625,13 @@ window.__ModuleLoader__.load({
       seen.add(id);
       ordered.push(id);
     };
-
+  
     const rows = domBrowserRows(doc);
     const rendered = rows === null
       ? domSessionOrder(doc)
       : rows.filter((row) => row.kind === 'session').map((row) => row.id);
     const grouped = rows !== null && rows.some((row) => row.kind === 'workspace');
-
+  
     if (!grouped) {
       // Flat list, search results or an unreadable sidebar: rendered rows lead,
       // then the service projection supplies groups, pins and stored order.
@@ -474,7 +645,7 @@ window.__ModuleLoader__.load({
       for (const id of Array.isArray(list.ids) ? list.ids : []) add(id);
       return ordered;
     }
-
+  
     const itemById = new Map();
     const groupBySession = new Map();
     for (const item of items) {
@@ -484,7 +655,7 @@ window.__ModuleLoader__.load({
         if (typeof id === 'string' && id !== '' && !groupBySession.has(id)) groupBySession.set(id, item);
       }
     }
-
+  
     const renderedCount = new Map();
     const lastRendered = new Map();
     for (const row of rows) {
@@ -494,7 +665,7 @@ window.__ModuleLoader__.load({
       renderedCount.set(item.workspaceId, (renderedCount.get(item.workspaceId) || 0) + 1);
       lastRendered.set(item.workspaceId, row.id);
     }
-
+  
     const inserted = new Set();
     const addGroup = (item) => {
       if (!item || inserted.has(item.workspaceId) || !Array.isArray(item.sessionIds)) return;
@@ -503,7 +674,7 @@ window.__ModuleLoader__.load({
       for (const id of pinned) if (members.has(id)) add(id);
       for (const id of item.sessionIds) add(id);
     };
-
+  
     for (const row of rows) {
       if (row.kind === 'workspace') {
         const item = itemById.get(row.id);
@@ -521,7 +692,7 @@ window.__ModuleLoader__.load({
     for (const id of Array.isArray(list.ids) ? list.ids : []) add(id);
     return ordered;
   }
-
+  
   /**
    * Visible session ids in browser order for the workspace holding the current
    * session. Rendered sidebar order leads; collapsed/not-yet-rendered members
@@ -560,7 +731,7 @@ window.__ModuleLoader__.load({
     for (const id of fallback) add(id);
     return ordered;
   }
-
+  
   /** Open the previous/next workspace session; returns whether a target was opened. */
   function navigateWorkspaceSession(ctx, direction) {
     const currentId = readLocation(ctx).sessionId;
@@ -589,7 +760,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function saveHistory(entries, index) {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -598,7 +769,7 @@ window.__ModuleLoader__.load({
       // storage quota / privacy mode: history stays in memory only
     }
   }
-
+  
   /** Persisted, range-checked preferences. */
   function loadSettings() {
     try {
@@ -615,7 +786,7 @@ window.__ModuleLoader__.load({
       return { maxVisible: DEFAULT_VISIBLE, entryWidth: DEFAULT_ENTRY_WIDTH };
     }
   }
-
+  
   function saveSettings(settings) {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -631,18 +802,77 @@ window.__ModuleLoader__.load({
     }
   }
 
+  /**
+   * Which content the bottom bar shows. This is a personal display preference:
+   * 'pinned' lists marked conversations with live state, 'history' restores the
+   * classic browse-history chips. The flag dock stays the full history list in
+   * either mode, and the choice is persisted per browser profile.
+   */
+  const BAR_MODE_KEY = 'dsh.nav-history.bar-mode.v1';
+
+  function createBarModeStore() {
+    let mode = 'pinned';
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(BAR_MODE_KEY) : null;
+      if (saved === 'history' || saved === 'pinned') mode = saved;
+    } catch (error) {
+      // storage unavailable: default pinned, in-memory switching still works
+    }
+    const listeners = new Set();
+
+    function notify() {
+      for (const listener of [...listeners]) {
+        try {
+          listener();
+        } catch (error) {
+          // one broken subscriber must not stop the other surfaces
+        }
+      }
+    }
+
+    function set(next) {
+      const value = next === 'history' ? 'history' : 'pinned';
+      if (value === mode) return false;
+      mode = value;
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(BAR_MODE_KEY, mode);
+      } catch (error) {
+        // privacy mode: the preference still applies for this page lifetime
+      }
+      notify();
+      return true;
+    }
+
+    return {
+      get: () => mode,
+      isHistory: () => mode === 'history',
+      set,
+      toggle: () => set(mode === 'history' ? 'pinned' : 'history'),
+      subscribe(listener) {
+        if (typeof listener !== 'function') return () => {};
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      dispose() {
+        listeners.clear();
+      },
+    };
+  }
+
   /** Stable ids of the tools this bundle exposes. Never reuse one for another feature. */
   const TOOL_BASIC = 'basic';
   const TOOL_NAV = 'nav-history';
   const TOOL_PRESETS = 'model-presets';
   const TOOL_MARKS = 'session-marks';
-
+  
   /**
    * Persisted enable map. A missing entry means "enabled", so a tool added in a
    * later version shows up for users who already have a stored map.
    */
   const TOOLS_KEY = 'dsh.nav-history.tools.v1';
-
+  
   /** Status vocabulary shared by the tool definitions and the toolset card. */
   const STATUS_RUNNING = 'running';
   const STATUS_DISABLED = 'disabled';
@@ -664,12 +894,12 @@ window.__ModuleLoader__.load({
     'tools.open': '打开配置',
     'tools.switchNamed': '启用「{name}」',
     'tools.disabledShortcuts': '启用此工具后即可修改快捷键。',
-
+  
     'tools.status.running': '运行中',
     'tools.status.disabled': '已停用',
     'tools.status.needsConfig': '待配置',
     'tools.status.unavailable': '不可用',
-
+  
     'tool.basic.title': '基础工具集',
     'tool.basic.summary': '消息定位、会话切换与输入框聚焦 · 始终开启',
     'tool.basic.desc': '在会话中跳到上一条 / 下一条用户消息，在当前工作区上下选择会话，或将光标移回会话输入框。此工具始终开启。',
@@ -693,21 +923,21 @@ window.__ModuleLoader__.load({
     'keys.issue.unsupported-browser': '当前浏览器不支持这个组合。',
     'keys.issue.modifier-required': '这个组合需要修饰键。',
     'keys.issue.unsupported-key': '当前环境不支持这组按键。',
-    'tool.nav.title': '导航历史',
-    'tool.nav.desc': '在底栏访问最近浏览的页面，用快捷键后退或前进。',
-    'tool.nav.summary': '显示 {count} 条 · 宽 {width} px',
-
+    'tool.nav.title': '标记会话与导航',
+    'tool.nav.desc': '底栏固定显示标记过的会话及其实时状态，点击即可打开。← / → 后退或前进，仍可浏览会话和插件整页。',
+    'tool.nav.summary': '底栏最多 {count} 个 · 宽 {width} px',
+  
     'tool.presets.title': '常用模型配置',
     'tool.presets.desc': '保存常用的模型和思考档位，通过模型菜单或快捷键切换。',
     'tool.presets.summary': '已保存 {count} 个槽位',
     'tool.presets.summaryEmpty': '尚未添加槽位',
-
+  
     'tool.marks.title': '会话标记',
-    'tool.marks.desc': '标记侧栏会话，在关注列表中查看已标记、进行中或已完成待查看的会话。',
+    'tool.marks.desc': '标记会话后固定到底栏，显示运行、等待处理、失败未读和完成未读状态。小旗子打开完整浏览历史。',
     'tool.marks.summary': '已标记 {count} 个会话',
     'tool.marks.summaryEmpty': '尚未标记 · 从会话行菜单或悬停旗帜开始',
   };
-
+  
   const toolEn = {
     'tools.title': 'Tools',
     'tools.desc': 'Select a tool to open its settings. Basic tools are always on. Other tools have their own switches.',
@@ -717,12 +947,12 @@ window.__ModuleLoader__.load({
     'tools.open': 'Open settings',
     'tools.switchNamed': 'Enable “{name}”',
     'tools.disabledShortcuts': 'Turn this tool on to edit its shortcuts.',
-
+  
     'tools.status.running': 'Running',
     'tools.status.disabled': 'Off',
     'tools.status.needsConfig': 'Needs setup',
     'tools.status.unavailable': 'Unavailable',
-
+  
     'tool.basic.title': 'Basic tools',
     'tool.basic.summary': 'Message navigation, session switching and composer focus · Always on',
     'tool.basic.desc': 'Jump to the previous or next user message in a conversation, select an adjacent session in the current workspace, or focus the session’s message box. This tool is always on.',
@@ -746,17 +976,17 @@ window.__ModuleLoader__.load({
     'keys.issue.unsupported-browser': 'This browser does not support that combination.',
     'keys.issue.modifier-required': 'This combination needs a modifier.',
     'keys.issue.unsupported-key': 'These keys are unsupported in this environment.',
-    'tool.nav.title': 'Navigation history',
-    'tool.nav.desc': 'Revisit recent pages from the bottom bar. Use shortcuts to go back or forward.',
-    'tool.nav.summary': 'Showing {count} · {width} px wide',
-
+    'tool.nav.title': 'Marked conversations and navigation',
+    'tool.nav.desc': 'The bottom bar pins marked conversations with live status; click one to open it. ← / → still go back and forward across conversations and full-page plugins.',
+    'tool.nav.summary': 'Up to {count} marked · {width} px wide',
+  
     'tool.presets.title': 'Model presets',
     'tool.presets.desc': 'Save a model and its thinking effort together, then switch from the model menu or with a shortcut.',
     'tool.presets.summary': 'Saved slots · {count}',
     'tool.presets.summaryEmpty': 'No saved slots',
-
+  
     'tool.marks.title': 'Session marks',
-    'tool.marks.desc': 'Mark sidebar sessions and see marks, running sessions and unread completions in the attention list.',
+    'tool.marks.desc': 'Marked conversations stay in the bottom bar with running, waiting, unread failure and unread completion states. The flag opens full browse history.',
     'tool.marks.summary': '{count} marked sessions',
     'tool.marks.summaryEmpty': 'No marks yet — start from a row menu or hover flag',
   };
@@ -776,7 +1006,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function saveToolState(state) {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -800,7 +1030,7 @@ window.__ModuleLoader__.load({
     const ids = (Array.isArray(toolIds) ? toolIds : []).filter(
       (id) => typeof id === 'string' && id !== '',
     );
-
+  
     function normalize(raw) {
       const next = {};
       for (const id of ids) {
@@ -809,10 +1039,10 @@ window.__ModuleLoader__.load({
       }
       return next;
     }
-
+  
     let state = normalize(loadToolState());
     const listeners = new Set();
-
+  
     function publish() {
       for (const listener of Array.from(listeners)) {
         try {
@@ -822,15 +1052,15 @@ window.__ModuleLoader__.load({
         }
       }
     }
-
+  
     function has(id) {
       return ids.includes(id);
     }
-
+  
     function getEnabled(id) {
       return state[id] !== false;
     }
-
+  
     function setEnabled(id, value) {
       if (id === TOOL_BASIC || !has(id)) return;
       const next = Boolean(value);
@@ -839,11 +1069,11 @@ window.__ModuleLoader__.load({
       saveToolState(state);
       publish();
     }
-
+  
     function enabledCount() {
       return ids.reduce((total, id) => total + (getEnabled(id) ? 1 : 0), 0);
     }
-
+  
     /**
      * Another DSH window shares this localStorage. Adopt its write instead of
      * letting the next toggle here overwrite it with a stale map.
@@ -868,9 +1098,9 @@ window.__ModuleLoader__.load({
         }
       };
     }
-
+  
     const detachExternalWrites = attachExternalWrites();
-
+  
     return {
       ids: () => ids.slice(),
       snapshot: () => ({ ...state }),
@@ -897,7 +1127,7 @@ window.__ModuleLoader__.load({
 
   /** The card always opens on the toolset list; a tool page needs an explicit open. */
   const LIST_VIEW = Object.freeze({ kind: 'list' });
-
+  
   /**
    * Pure navigation reducer for the toolset card. Keeping it here (instead of in
    * the component) makes the two-state UI testable without a React renderer.
@@ -910,18 +1140,18 @@ window.__ModuleLoader__.load({
     }
     return view;
   }
-
+  
   function isToolView(view) {
     return Boolean(view && view.kind === 'tool' && typeof view.id === 'string');
   }
-
+  
   /** Enabled state wins over the tool's own readiness: a disabled tool is just off. */
   function resolveStatus(tool, enabled) {
     if (!enabled) return STATUS_DISABLED;
     const status = tool && typeof tool.status === 'function' ? tool.status() : STATUS_RUNNING;
     return status || STATUS_RUNNING;
   }
-
+  
   /** Locale key of a status label, so the card never hardcodes product copy. */
   function statusLabelKey(status) {
     if (status === STATUS_DISABLED) return 'tools.status.disabled';
@@ -929,7 +1159,7 @@ window.__ModuleLoader__.load({
     if (status === STATUS_UNAVAILABLE) return 'tools.status.unavailable';
     return 'tools.status.running';
   }
-
+  
   /** `{name}` placeholders are replaced by hand: no locale interpolation contract. */
   function formatText(t, key, values) {
     let text = '';
@@ -952,7 +1182,7 @@ window.__ModuleLoader__.load({
       + [data-plugin-rows]:has([data-plugin-row]:only-child [data-state="done"]):not(:has([role="status"], input[type="search"])) {
       display: none;
     }
-
+  
     .dnt-card {
       container: dnt-toolset / inline-size;
       display: flex;
@@ -1234,7 +1464,7 @@ window.__ModuleLoader__.load({
       ...children,
     );
   }
-
+  
   function settingsField(h, key, label, description, control) {
     return h('div', { key, className: 'dnt-field' },
       h('div', { className: 'dnt-field-copy' },
@@ -1244,7 +1474,7 @@ window.__ModuleLoader__.load({
       h('div', { className: 'dnt-field-control' }, control),
     );
   }
-
+  
   function createSettingsSwitch(React) {
     const h = React.createElement;
     return function SettingsSwitch({ checked, label, onChange, disabled }) {
@@ -1268,7 +1498,7 @@ window.__ModuleLoader__.load({
     + '[aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *';
   const SHORTCUT_OVERLAY = ':is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], '
     + `[role="menu"], [data-shortcut-modal="shortcut-edit"]):not(${HIDDEN_SHORTCUT_SURFACE})`;
-
+  
   /** A newly opened menu or dialog takes local input away from the surface beneath it. */
   function pageOwnsKeys(surface, event) {
     if (surface?.isConnected === false || surface?.matches?.(HIDDEN_SHORTCUT_SURFACE)) return false;
@@ -1280,16 +1510,16 @@ window.__ModuleLoader__.load({
     const targetLayer = event?.target?.closest?.(SHORTCUT_OVERLAY);
     return owner === top && (!targetLayer || targetLayer === owner || targetLayer.contains?.(owner));
   }
-
+  
   const REPEATABLE_PAGE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
   const PAGE_LETTER_CODES = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'];
-
+  
   /** The open model menu and attention list interpret these unmodified keys locally. */
   function fixedPageKey(event) {
     if (!event || event.defaultPrevented || event.cancelBubble || event.isComposing || event.keyCode === 229
         || event.key === 'Dead' || event.key === 'Process' || event.getModifierState?.('AltGraph')
         || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-
+  
     const code = event.code === 'Unidentified' ? '' : event.code;
     // A keypad digit can act as a navigation key when Num Lock is off.
     const key = code?.startsWith('Numpad') && event.key && event.key !== 'Unidentified' ? event.key : code || event.key;
@@ -1302,14 +1532,14 @@ window.__ModuleLoader__.load({
     if (pageLetter) return pageLetter[1].toLowerCase();
     return /^(?:Digit|Numpad)?([0-9])$/u.exec(key)?.[1] ?? null;
   }
-
+  
   const FIXED_KEY_LABELS = {
     ArrowLeft: '←',
     ArrowRight: '→',
     PageUp: 'PgUp',
     PageDown: 'PgDn',
   };
-
+  
   /** Windows and macOS intercept global bindings before DOM keydown. While this
    * surface is in front, let the DOM receive any of its keys bound by the user. */
   function useFixedPageKeys(React, shortcuts, scope, count, t, surfaceRef, extra) {
@@ -1384,7 +1614,7 @@ window.__ModuleLoader__.load({
     Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
     Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Escape: 'Esc',
   };
-
+  
   function keycapsFor(binding, platform) {
     if (!binding) return [];
     const symbols = platform === 'macos' ? macShortcutSymbols : shortcutSymbols;
@@ -1394,7 +1624,7 @@ window.__ModuleLoader__.load({
     if (binding.secondCode) parts.push(name(binding.secondCode));
     return parts;
   }
-
+  
   function bindingsOverlap(left, right) {
     if (!left || !right || left.modifiers.length !== right.modifiers.length
         || !left.modifiers.every((modifier) => right.modifiers.includes(modifier))) return false;
@@ -1402,7 +1632,7 @@ window.__ModuleLoader__.load({
     return left.secondCode && right.secondCode ? common(left.code) && common(left.secondCode)
       : common(left.code) || Boolean(left.secondCode && common(left.secondCode));
   }
-
+  
   /** DSH owns global bindings. Supplement its catalog for physical keys it cannot register. */
   function createShortcutPreferences(shortcuts) {
     const platform = shortcuts?.platform || 'windows';
@@ -1423,7 +1653,7 @@ window.__ModuleLoader__.load({
     if (runtime === 'web') fallbacks.set(COMMAND_IDS.focusInput, { code: 'KeyI', modifiers: ['alt'] });
     let recorders = 0;
     let nativeRecording = Promise.resolve();
-
+  
     const hostRows = () => shortcuts?.catalog?.getSnapshot?.() || [];
     const hostConfig = () => shortcuts?.config?.getSnapshot?.();
     const ready = () => {
@@ -1431,7 +1661,7 @@ window.__ModuleLoader__.load({
       return !status || status === 'ready';
     };
     const publish = () => { for (const listener of [...listeners]) listener(); };
-
+  
     function readStored(id) {
       try {
         const raw = localStorage.getItem(prefix + id);
@@ -1443,19 +1673,19 @@ window.__ModuleLoader__.load({
         return binding;
       } catch { return undefined; }
     }
-
+  
     function readLocal(id) {
       if (!cachedLocal.has(id)) cachedLocal.set(id, readStored(id));
       return cachedLocal.get(id);
     }
-
+  
     function writeLocal(id, binding) {
       if (binding === undefined && readLocal(id) === undefined) return;
       if (binding === undefined) localStorage.removeItem(prefix + id);
       else localStorage.setItem(prefix + id, JSON.stringify(binding));
       cachedLocal.set(id, binding);
     }
-
+  
     function current(id) {
       const row = hostRows().find((item) => item.id === id);
       if (!row) return { id, binding: null, modified: false, local: false, keys: [], available: false };
@@ -1465,7 +1695,7 @@ window.__ModuleLoader__.load({
       const binding = override === undefined ? fallbacks.get(id) : override;
       return { ...row, binding, keys: keycapsFor(binding, platform), modified: override !== undefined, local: true, available: ready() };
     }
-
+  
     function conflictNames(id, binding) {
       if (!binding) return [];
       const names = new Set();
@@ -1479,7 +1709,7 @@ window.__ModuleLoader__.load({
       }
       return [...names];
     }
-
+  
     function entry(id) {
       const row = current(id);
       if (!row.binding || !row.available) return row;
@@ -1488,7 +1718,7 @@ window.__ModuleLoader__.load({
       const rows = [...hostRows(), ...(shortcuts.fixedCatalog?.getSnapshot?.() || [])];
       return { ...row, conflicts: row.conflicts.map((other) => rows.find((item) => item.id === other)?.label || other) };
     }
-
+  
     function describe(id, candidate) {
       if (!candidate || typeof candidate.code !== 'string' || !Array.isArray(candidate.modifiers)) return null;
       const binding = { ...candidate, modifiers: shortcutModifiers.filter((name) => candidate.modifiers.includes(name)) };
@@ -1502,13 +1732,13 @@ window.__ModuleLoader__.load({
       if (!result?.binding) return null;
       return { binding: result.binding, local: false, issue: result.issue || null, conflicts: conflictNames(id, result.binding) };
     }
-
+  
     async function hostEdit(edit) {
       const revision = hostConfig()?.revision;
       if (!revision || !shortcuts?.edit) return { status: 'not-ready' };
       return shortcuts.edit(edit, revision);
     }
-
+  
     // Stage a supplemental value while a native override still masks it. If the
     // revision check fails, roll back only our own write, preserving later edits.
     async function localEdit(id, next, nativeEdit) {
@@ -1530,7 +1760,7 @@ window.__ModuleLoader__.load({
         publish();
       }
     }
-
+  
     async function set(id, candidate) {
       if (!current(id).available) return { status: 'not-ready' };
       const info = candidate && describe(id, candidate);
@@ -1543,7 +1773,7 @@ window.__ModuleLoader__.load({
       }
       return localEdit(id, undefined, { type: 'set', id, binding });
     }
-
+  
     function reset(id) {
       if (!current(id).available) return Promise.resolve({ status: 'not-ready' });
       const localDefault = fallbacks.get(id);
@@ -1554,7 +1784,7 @@ window.__ModuleLoader__.load({
       const native = !localDefault || hostRows().find((row) => row.id === id)?.modified;
       return localEdit(id, undefined, native ? { type: 'reset', id } : null);
     }
-
+  
     function hostChanged() {
       // A rebind/clear in DSH's own settings replaces an earlier Page-key override.
       for (const id of [COMMAND_IDS.prevMessage, COMMAND_IDS.nextMessage]) {
@@ -1619,7 +1849,7 @@ window.__ModuleLoader__.load({
     const names = { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta', primary: 'Mod' };
     return [...(binding.modifiers || []).map((modifier) => names[modifier] || modifier), codes.join(' ')].join('+');
   }
-
+  
   function shortcutProblem(info, t) {
     if (info?.issue) {
       const known = ['reserved', 'unsupported-browser', 'modifier-required', 'unsupported-key'];
@@ -1628,7 +1858,7 @@ window.__ModuleLoader__.load({
     if (info?.conflicts?.length) return formatText(t, 'keys.conflict', { names: info.conflicts.join(', ') });
     return '';
   }
-
+  
   /** One recorder per tool page. Both render helpers return native buttons in the calling component's tree. */
   function useShortcutEditor(React, preferences, disabledHint, t) {
     const h = React.createElement;
@@ -1645,17 +1875,17 @@ window.__ModuleLoader__.load({
       return !disabledHint && !!entry && entry.available !== false;
     };
     const canRecord = recordingId !== null && canEdit(recordingId);
-
+  
     React.useEffect(() => {
       mounted.current = true;
       return () => { mounted.current = false; };
     }, []);
     React.useEffect(() => preferences?.subscribe(() => refresh((value) => value + 1)), [preferences]);
-
+  
     function report(id, text) {
       if (mounted.current) setErrors((current) => ({ ...current, [id]: text }));
     }
-
+  
     async function save(id, operation) {
       if (!canEdit(id) || writes.current.has(id)) return;
       writes.current.add(id);
@@ -1673,7 +1903,7 @@ window.__ModuleLoader__.load({
         report(id, shortcutProblem(result, t) || t('keys.failed'));
       }
     }
-
+  
     function assign(id, binding) {
       let info;
       try {
@@ -1689,7 +1919,7 @@ window.__ModuleLoader__.load({
       void save(id, () => preferences.set(id, info.binding));
       return true;
     }
-
+  
     React.useEffect(() => {
       if (recordingId === null) return undefined;
       const doc = typeof document !== 'undefined' ? document : null;
@@ -1825,7 +2055,7 @@ window.__ModuleLoader__.load({
         catch { queueMicrotask(releaseFailed); }
       };
     }, [recordingId, canRecord, preferences, t]);
-
+  
     function control(id, label, options = {}) {
       const entry = preferences?.entry(id);
       const unavailable = !entry || entry.available === false;
@@ -1893,7 +2123,7 @@ window.__ModuleLoader__.load({
         feedback ? h('span', { id: messageId, className: problem ? 'dnt-error' : 'dnt-hint', role: 'status' }, feedback) : null,
       );
     }
-
+  
     function row(id, label, options = {}) {
       return settingsField(h, id, label, options.description, control(id, label, options));
     }
@@ -1909,14 +2139,14 @@ window.__ModuleLoader__.load({
    * list ⇄ tool page, with every tool described by a definition object
    * (`{ id, titleKey, descKey, summaryKey, summaryVars, status, subscribe, Settings }`).
    */
-
+  
   const ICON_PATHS = {
     basic: 'M2 4.5h12v7H2zM4.5 7h.8m1.8 0h.8m1.8 0h.8m-5 2.3h5',
     'nav-history': 'M8 3.2a4.8 4.8 0 1 1-4.6 3.4M3.2 3.6v3.2h3.2',
     'model-presets': 'M3 4.6h10M3 8h10M3 11.4h10M6 3.2v2.8M10.4 6.6v2.8M5.2 10v2.8',
     'session-marks': 'M4 2.6h8v10.8L8 10.7l-4 2.7V2.6Z',
   };
-
+  
   /** One stroke icon per known tool id, with a neutral fallback. */
   function createToolIcon(React, id) {
     const h = React.createElement;
@@ -1943,7 +2173,7 @@ window.__ModuleLoader__.load({
       );
     };
   }
-
+  
   /**
    * Hide a surface while its tool is off, without unregistering the slot: the
    * shell keeps the seat warm and the surface returns when the tool is back on.
@@ -1957,21 +2187,21 @@ window.__ModuleLoader__.load({
       return h(Component, props);
     };
   }
-
+  
   function sortTools(tools) {
     return (Array.isArray(tools) ? tools : [])
       .filter((tool) => tool && typeof tool.id === 'string' && tool.id !== '')
       .slice()
       .sort((left, right) => (left.order || 0) - (right.order || 0));
   }
-
+  
   function statusClass(status) {
     if (status === 'disabled') return 'dnt-status-disabled';
     if (status === 'needs-config') return 'dnt-status-needs-config';
     if (status === 'unavailable') return 'dnt-status-unavailable';
     return 'dnt-status-running';
   }
-
+  
   function toolSummary(t, tool) {
     if (!tool) return '';
     const key = typeof tool.summaryKey === 'function' ? tool.summaryKey() : tool.summaryKey;
@@ -1979,7 +2209,7 @@ window.__ModuleLoader__.load({
     const vars = typeof tool.summaryVars === 'function' ? tool.summaryVars() : {};
     return formatText(t, key, vars);
   }
-
+  
   function createToolsetCard(React, options) {
     const h = React.createElement;
     const opts = options || {};
@@ -1989,7 +2219,7 @@ window.__ModuleLoader__.load({
     const ToolSwitch = createSettingsSwitch(React);
     const defaultView = opts.initialView || LIST_VIEW;
     const useRef = typeof React.useRef === 'function' ? React.useRef : (value) => ({ current: value });
-
+  
     return function ToolsetCard(props) {
       // The card binds its own translator: the host's `t` seat is not this
       // plugin's key domain, and these dictionaries are flat key -> string maps.
@@ -2002,9 +2232,9 @@ window.__ModuleLoader__.load({
       const rowRefs = useRef(null);
       if (rowRefs.current === null || rowRefs.current === undefined) rowRefs.current = new Map();
       const lastToolRef = useRef(null);
-
+  
       const refresh = () => bump((value) => value + 1);
-
+  
       React.useEffect(() => {
         const offs = [];
         if (store) offs.push(store.subscribe(refresh));
@@ -2021,18 +2251,18 @@ window.__ModuleLoader__.load({
           }
         };
       }, []);
-
+  
       const activeTool = isToolView(view)
         ? tools.find((item) => item.id === view.id) || null
         : null;
       const strayView = isToolView(view) && activeTool === null;
-
+  
       // A stale deep link (or a tool removed by an upgrade) falls back to the list
       // so the card can never sit in a page that renders the list but swallows Esc.
       React.useEffect(() => {
         if (strayView) setView(LIST_VIEW);
       }, [strayView]);
-
+  
       // Focus follows the view: the page's Back control on open, the row we came
       // from on return. Without this, keyboard users restart from the page top.
       React.useEffect(() => {
@@ -2047,7 +2277,7 @@ window.__ModuleLoader__.load({
         const node = rowRefs.current.get(id);
         if (node && typeof node.focus === 'function') node.focus();
       }, [view, activeTool]);
-
+  
       // Bubble from the page so the model picker and shortcut recorder can use
       // the first Escape. A plain Escape elsewhere returns to the tools list.
       const backOnEscape = (event) => {
@@ -2059,17 +2289,17 @@ window.__ModuleLoader__.load({
         event.stopPropagation();
         setView(LIST_VIEW);
       };
-
+  
       const openTool = (id) => {
         lastToolRef.current = id;
         setView((current) => nextView(current, { type: 'open', id }));
       };
-
+  
       const isEnabled = (tool) => (store ? store.getEnabled(tool.id) : true);
       const toggle = (tool) => (value) => {
         if (store) store.setEnabled(tool.id, value);
       };
-
+  
       const statusNode = (tool, enabled) => {
         const status = resolveStatus(tool, enabled);
         return h(
@@ -2079,14 +2309,14 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dnt-status-text' }, formatText(t, statusLabelKey(status))),
         );
       };
-
+  
       const switchFor = (tool) => h(ToolSwitch, {
         checked: isEnabled(tool),
         disabled: tool.alwaysOn === true,
         label: formatText(t, tool.alwaysOn ? 'tools.alwaysOn' : 'tools.switchNamed', { name: formatText(t, tool.titleKey) }),
         onChange: toggle(tool),
       });
-
+  
       if (activeTool !== null) {
         const enabled = isEnabled(activeTool);
         const Icon = typeof activeTool.Icon === 'function'
@@ -2152,7 +2382,7 @@ window.__ModuleLoader__.load({
             : null,
         );
       }
-
+  
       const count = tools.length;
       const runningCount = tools.reduce(
         (total, tool) => total + (resolveStatus(tool, isEnabled(tool)) === 'running' ? 1 : 0),
@@ -2242,7 +2472,7 @@ window.__ModuleLoader__.load({
     let maxVisible = clampVisible(options.maxVisible);
     let entryWidth = clampEntryWidth(options.entryWidth);
     const listeners = new Set();
-
+  
     function current() {
       const location = options.readLocation() || {};
       return {
@@ -2250,7 +2480,7 @@ window.__ModuleLoader__.load({
         sessionId: isNonEmptyString(location.sessionId) ? location.sessionId : null,
       };
     }
-
+  
     function describe(entry) {
       if (entry === null || entry === undefined) return '';
       if (entry.panelId !== null) {
@@ -2269,7 +2499,7 @@ window.__ModuleLoader__.load({
       }
       return '';
     }
-
+  
     /** Entries currently shown in the bar: the current page plus neighbours. */
     function windowItems() {
       if (entries.length === 0) return [];
@@ -2294,11 +2524,25 @@ window.__ModuleLoader__.load({
       }
       return items;
     }
-
+  
+    /** Every recorded stop, oldest first; the cursor says which one is active. */
+    function historyItems() {
+      return entries.map((entry, cursor) => ({
+        index: cursor,
+        label: describe(entry),
+        kind: entry.panelId !== null ? 'panel' : 'session',
+        panelId: entry.panelId,
+        sessionId: entry.sessionId,
+        at: entry.at,
+        active: cursor === index,
+      }));
+    }
+  
     function publish(force) {
       const location = current();
       const top = entries[index];
       const items = windowItems();
+      const history = historyItems();
       const next = {
         index,
         length: entries.length,
@@ -2311,8 +2555,9 @@ window.__ModuleLoader__.load({
         maxVisible,
         entryWidth,
         items,
+        history,
       };
-      const signature = items.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.label}`).join('|');
+      const signature = `${items.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.label}`).join('|')}#${history.map((item) => `${item.index}:${item.active ? 1 : 0}:${item.kind}:${item.label}`).join('|')}`;
       if (
         !force &&
         snapshot !== null &&
@@ -2338,7 +2583,7 @@ window.__ModuleLoader__.load({
         }
       }
     }
-
+  
     function persist() {
       if (typeof options.persist !== 'function') return;
       try {
@@ -2347,7 +2592,7 @@ window.__ModuleLoader__.load({
         console.warn('[nav-history] history persist failed:', error);
       }
     }
-
+  
     function push(location) {
       if (location.sessionId === null && location.panelId === null) return false;
       const top = entries[index];
@@ -2363,7 +2608,7 @@ window.__ModuleLoader__.load({
       persist();
       return true;
     }
-
+  
     /** Record the actual landing of a restore on its own entry, keeping the cursor. */
     function rewriteEntry(entry, landing) {
       const at = entries.indexOf(entry);
@@ -2371,7 +2616,7 @@ window.__ModuleLoader__.load({
       entries[at] = { panelId: landing.panelId, sessionId: landing.sessionId, at: entry.at };
       persist();
     }
-
+  
     function onChange() {
       // Notifications fired synchronously during a restore are that restore's
       // own intermediate states (the session write precedes the panel write);
@@ -2381,11 +2626,11 @@ window.__ModuleLoader__.load({
       if (!pushed) publish();
       else publish(true);
     }
-
+  
     function applyEntry(entry) {
       applying = entryKey(entry);
       let failure = null;
-
+  
       try {
         const before = current();
         if (entry.sessionId !== null && before.sessionId !== entry.sessionId) {
@@ -2401,11 +2646,11 @@ window.__ModuleLoader__.load({
       } catch (error) {
         failure = error;
       }
-
+  
       const expected = entryKey(entry);
       const landing = current();
       applying = null;
-
+  
       if (failure !== null) {
         console.warn('[nav-history] restore failed:', failure);
         const at = entries.indexOf(entry);
@@ -2419,7 +2664,7 @@ window.__ModuleLoader__.load({
         if (typeof options.onError === 'function') options.onError(failure);
         return;
       }
-
+  
       if (entryKey(landing) !== expected) {
         // The restore landed on a nearby location (for example a panel entry
         // recorded before any session was selected). Keep the cursor on this
@@ -2428,7 +2673,37 @@ window.__ModuleLoader__.load({
         rewriteEntry(entry, landing);
       }
     }
-
+  
+    /**
+     * Open a marked conversation like any other visit: leave a whole-page panel
+     * first, then record the landing. Clicking the page we are already on is a
+     * no-op and must not grow the history. Session and panel writes happen
+     * under the same guard as a restore so no hybrid intermediate is recorded.
+     */
+    function openSession(sessionId) {
+      if (!isNonEmptyString(sessionId)) return false;
+      const target = { panelId: null, sessionId };
+      if (entryKey(current()) === entryKey(target)) return false;
+      applying = `pin:${sessionId}`;
+      let failure = null;
+      try {
+        const before = current();
+        if (before.sessionId !== sessionId) options.openSession(sessionId);
+        if (before.panelId !== null) options.selectPanel(null);
+      } catch (error) {
+        failure = error;
+      }
+      applying = null;
+      if (failure !== null) {
+        console.warn('[nav-history] open marked session failed:', failure);
+        if (typeof options.onError === 'function') options.onError(failure);
+        return false;
+      }
+      const pushed = push(current());
+      publish(pushed ? true : undefined);
+      return pushed;
+    }
+  
     function back() {
       if (index <= 0) return false;
       index -= 1;
@@ -2437,7 +2712,7 @@ window.__ModuleLoader__.load({
       publish(true);
       return true;
     }
-
+  
     function forward() {
       if (index < 0 || index + 1 >= entries.length) return false;
       index += 1;
@@ -2445,7 +2720,7 @@ window.__ModuleLoader__.load({
       publish(true);
       return true;
     }
-
+  
     /** Jump directly to one history position (a bar chip, or a config-driven move). */
     function jumpTo(target) {
       if (!Number.isInteger(target) || target < 0 || target >= entries.length || target === index) return false;
@@ -2454,7 +2729,7 @@ window.__ModuleLoader__.load({
       publish(true);
       return true;
     }
-
+  
     /** Clamp and apply a new visible-entry preference; persisted by the caller. */
     function persistPreferences() {
       if (typeof options.persistSettings !== 'function') return;
@@ -2464,7 +2739,7 @@ window.__ModuleLoader__.load({
         console.warn('[nav-history] settings persist failed:', error);
       }
     }
-
+  
     function setMaxVisible(value) {
       const next = clampVisible(value);
       if (next === maxVisible) return false;
@@ -2473,11 +2748,11 @@ window.__ModuleLoader__.load({
       persistPreferences();
       return true;
     }
-
+  
     function getMaxVisible() {
       return maxVisible;
     }
-
+  
     /** Clamp and apply a new per-entry maximum width in pixels. */
     function setEntryWidth(value) {
       const next = clampEntryWidth(value);
@@ -2487,11 +2762,11 @@ window.__ModuleLoader__.load({
       persistPreferences();
       return true;
     }
-
+  
     function getEntryWidth() {
       return entryWidth;
     }
-
+  
     function load() {
       if (typeof options.load !== 'function') return;
       try {
@@ -2518,7 +2793,7 @@ window.__ModuleLoader__.load({
         console.warn('[nav-history] history load failed:', error);
       }
     }
-
+  
     function start() {
       load();
       const location = current();
@@ -2529,7 +2804,7 @@ window.__ModuleLoader__.load({
       }
       publish(true);
     }
-
+  
     return {
       start,
       onChange,
@@ -2537,6 +2812,7 @@ window.__ModuleLoader__.load({
       back,
       forward,
       jumpTo,
+      openSession,
       setMaxVisible,
       getMaxVisible,
       setEntryWidth,
@@ -2579,7 +2855,7 @@ window.__ModuleLoader__.load({
    *   [data-conversation-scroll]        transcript scrollport
    *   [data-chat-turn="N"]              one transcript row per turn
    */
-
+  
   const NAV_SELECTOR = 'nav';
   const MARK_SELECTOR = 'button[data-index]';
   const ACTIVE_ATTRIBUTE = 'aria-current';
@@ -2597,7 +2873,7 @@ window.__ModuleLoader__.load({
   const NEAR_BOTTOM_PX = 25;
   /** Sub-pixel geometry must not hide a turn start that is a hair above the edge. */
   const START_EPSILON = 2;
-
+  
   /**
    * Host bridge filled by apply(): `loadOlder()` asks the session service for the
    * previous page, the same method the chat's own "load earlier" button calls.
@@ -2605,11 +2881,11 @@ window.__ModuleLoader__.load({
    */
   let navigationHost = null;
   let pagingInFlight = false;
-
+  
   function setMessageNavigationHost(host) {
     navigationHost = host;
   }
-
+  
   function requestEarlierPage(surface, doc) {
     if (navigationHost !== null && typeof navigationHost.loadOlder === 'function') {
       try {
@@ -2639,7 +2915,7 @@ window.__ModuleLoader__.load({
     }
     return true;
   }
-
+  
   function rectOf(element) {
     try {
       return element.getBoundingClientRect();
@@ -2647,21 +2923,21 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function isRendered(element) {
     const rect = element === null || element === undefined ? null : rectOf(element);
     return rect !== null && rect.width > 0 && rect.height > 0;
   }
-
+  
   // ------------------------------------------------------------------ turn rail
-
+  
   /** Index of the mark to activate for one direction, or null at the rail's ends. */
   function pickAdjacentMark(indices, active, direction) {
     if (!Array.isArray(indices) || indices.length === 0 || !Number.isSafeInteger(active)) return null;
     const wanted = direction === 'up' ? active - 1 : active + 1;
     return indices.includes(wanted) ? wanted : null;
   }
-
+  
   /** Locate the painted turn navigator rail and its mark buttons. */
   function findTurnRail(doc = typeof document === 'undefined' ? null : document) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
@@ -2692,7 +2968,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /** Native path: click the neighbouring rail mark, like a mouse click on it. */
   function navigateViaRail(direction, doc) {
     const rail = findTurnRail(doc);
@@ -2710,7 +2986,7 @@ window.__ModuleLoader__.load({
     mark.button.click();
     return true;
   }
-
+  
   /** Click the rail mark DSH already treats as the current turn (native snap-up). */
   function clickActiveMark(doc) {
     const rail = findTurnRail(doc);
@@ -2720,15 +2996,15 @@ window.__ModuleLoader__.load({
     active.button.click();
     return true;
   }
-
+  
   /** Align the adjacent loaded turn start without trusting the rail's active mark. */
   function navigateAdjacentLoaded(surface, direction) {
     const row = pickTurnRow(surface, direction);
     return row === null ? false : scrollToTurnRow(surface, row);
   }
-
+  
   // -------------------------------------------------------------- scroll fallback
-
+  
   /** Turn whose row crosses the viewport's top edge. */
   function turnAtAnchor(rows, anchorY) {
     if (!Array.isArray(rows) || rows.length === 0) return null;
@@ -2737,7 +3013,7 @@ window.__ModuleLoader__.load({
     }
     return rows[rows.length - 1].turn;
   }
-
+  
   /** Nearest turn above/below the current one; null when there is nowhere to go. */
   function adjacentTurn(turns, current, direction) {
     if (!Array.isArray(turns) || turns.length === 0 || !Number.isSafeInteger(current)) return null;
@@ -2752,7 +3028,7 @@ window.__ModuleLoader__.load({
     }
     return direction === 'up' ? candidate : null;
   }
-
+  
   /** Area of a port that is actually inside the viewport; larger wins. */
   function visibleArea(element) {
     const rect = rectOf(element);
@@ -2763,7 +3039,7 @@ window.__ModuleLoader__.load({
     const height = Math.max(0, Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0));
     return width * height;
   }
-
+  
   /** Locate the visible transcript scrollport and its rendered turn rows. */
   function findChatSurface(doc = typeof document === 'undefined' ? null : document) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
@@ -2796,7 +3072,7 @@ window.__ModuleLoader__.load({
     const chosen = candidates[0];
     return { scrollport: chosen.scrollport, rows: chosen.rows };
   }
-
+  
   /** Turn row currently at the top of the scrollport. */
   function currentTurnOf(surface) {
     if (surface === null || surface === undefined) return null;
@@ -2809,14 +3085,14 @@ window.__ModuleLoader__.load({
     });
     return turnAtAnchor(rows, anchorY);
   }
-
+  
   /** The turn row whose range crosses the viewport's top edge. */
   function currentTurnRow(surface) {
     const turn = currentTurnOf(surface);
     if (turn === null) return null;
     return surface.rows.find((item) => item.turn === turn) ?? null;
   }
-
+  
   /**
    * The turn the native rail treats as active. Reproduces the chat client's
    * reading line so a short top turn can be distinguished from the rail's mark.
@@ -2840,7 +3116,7 @@ window.__ModuleLoader__.load({
     }
     return reading;
   }
-
+  
   /** Whether the scrollport is close enough to the floor for DSH to pin the latest turn. */
   function nearBottom(surface, portRect) {
     const scrollport = surface.scrollport;
@@ -2850,7 +3126,7 @@ window.__ModuleLoader__.load({
     if (scrollHeight === null || !Number.isFinite(scrollHeight) || !Number.isFinite(height)) return false;
     return Math.abs(Math.max(0, scrollHeight - height) - scrollTop) <= NEAR_BOTTOM_PX;
   }
-
+  
   /**
    * The turn DSH highlights in its rail: the latest turn while following the
    * tail, otherwise the turn on its reading line. Navigation must not assume the
@@ -2864,7 +3140,7 @@ window.__ModuleLoader__.load({
     if (nearBottom(surface, portRect)) return surface.rows[surface.rows.length - 1].turn;
     return reading;
   }
-
+  
   /** Whether the turn's start has already scrolled above the viewport's top edge. */
   function turnStartAboveTop(surface, row = currentTurnRow(surface)) {
     if (surface === null || surface === undefined || row === null || row === undefined) return false;
@@ -2873,7 +3149,7 @@ window.__ModuleLoader__.load({
     if (portRect === null || rowRect === null) return false;
     return rowRect.top < portRect.top - START_EPSILON;
   }
-
+  
   /** The row to land on for one direction, or null when the transcript has no such turn. */
   function pickTurnRow(surface, direction) {
     if (surface === null || surface === undefined || !Array.isArray(surface.rows) || surface.rows.length === 0) {
@@ -2885,7 +3161,7 @@ window.__ModuleLoader__.load({
     if (target === null) return null;
     return surface.rows.find((item) => item.turn === target) ?? null;
   }
-
+  
   /** Scroll offset that aligns one turn row below the scrollport's top edge. */
   function turnStartScrollTop(surface, target) {
     if (surface === null || surface === undefined || target === null || target === undefined) return null;
@@ -2895,7 +3171,7 @@ window.__ModuleLoader__.load({
     if (portRect === null || rowRect === null || typeof port.scrollTop !== 'number') return null;
     return Math.max(0, port.scrollTop + rowRect.top - portRect.top - ALIGN_OFFSET);
   }
-
+  
   /** Align one turn row below the scrollport's top edge. */
   function scrollToTurnRow(surface, target) {
     const top = turnStartScrollTop(surface, target);
@@ -2913,7 +3189,7 @@ window.__ModuleLoader__.load({
     }
     return true;
   }
-
+  
   /**
    * The chat's own "load earlier" control, present while more history exists.
    * Pass the surface's scrollport to stay inside the chat we are navigating;
@@ -2960,7 +3236,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /**
    * Keep focus where the user left it. A synthetic click can leave the clicked
    * "load earlier" control as the active element in some Electron builds, and
@@ -2977,7 +3253,7 @@ window.__ModuleLoader__.load({
       // focus restoration is best-effort
     }
   }
-
+  
   /** Snapshot for the console diagnostics of a message-navigation attempt. */
   function messageNavState(doc = typeof document === 'undefined' ? null : document) {
     const active = doc === null || doc === undefined ? null : doc.activeElement;
@@ -2994,7 +3270,7 @@ window.__ModuleLoader__.load({
       readingTurn: surface === null ? null : readingTurnOf(surface),
     };
   }
-
+  
   /**
    * After "load earlier" prepends a page, land on the immediate predecessor of
    * the turn that was at the top before the load. MutationObserver is only used
@@ -3038,7 +3314,7 @@ window.__ModuleLoader__.load({
     observer.observe(flow, { childList: true, subtree: true });
     timer = setTimeout(stop, 15000);
   }
-
+  
   /** At the earliest loaded turn: ask the chat to load one more page, then step. */
   function loadOlderAndStep(surface, doc) {
     if (pagingInFlight) return false;
@@ -3064,7 +3340,7 @@ window.__ModuleLoader__.load({
     }, surface.scrollport);
     return true;
   }
-
+  
   /** Fallback path: scroll the transcript when the rail is not painted. */
   function navigateViaScroll(direction, doc) {
     const surface = findChatSurface(doc);
@@ -3100,7 +3376,7 @@ window.__ModuleLoader__.load({
     // immediate predecessor once it arrives.
     return direction === 'up' ? loadOlderAndStep(surface, doc) : false;
   }
-
+  
   /**
    * Shortcut action: move to the previous/next user message. The viewport's top
    * edge defines the starting point: Up first reveals the start of the turn
@@ -3161,7 +3437,7 @@ window.__ModuleLoader__.load({
    * leaves the legacy entry in place so the next load retries; leftovers are
    * dormant and invisible in the shortcuts list.
    */
-
+  
   /**
    * Move stored overrides from legacy command ids onto their current ids.
    * @param shortcuts - `ctx.shortcuts` service (runtime, platform, config, edit).
@@ -3181,7 +3457,7 @@ window.__ModuleLoader__.load({
         && typeof pair[0] === 'string' && typeof pair[1] === 'string' && pair[0] !== pair[1])
       : [];
     if (pairs.length === 0) return noop;
-
+  
     const attempted = new Set();
     let stopped = false;
     let unsubscribe = null;
@@ -3197,7 +3473,7 @@ window.__ModuleLoader__.load({
         unsubscribe = null;
       }
     };
-
+  
     const readOverrides = () => {
       let snapshot = null;
       try {
@@ -3215,7 +3491,7 @@ window.__ModuleLoader__.load({
       }
       return { overrides, revision: snapshot.revision };
     };
-
+  
     const apply = async (pending, revision) => {
       for (const entry of pending) {
         let expected = revision;
@@ -3239,7 +3515,7 @@ window.__ModuleLoader__.load({
         }
       }
     };
-
+  
     const run = () => {
       if (stopped) return;
       const read = readOverrides();
@@ -3262,7 +3538,7 @@ window.__ModuleLoader__.load({
       for (const entry of pending) attempted.add(entry.id);
       void apply(pending, read.revision);
     };
-
+  
     run();
     if (!stopped && typeof config.subscribe === 'function') {
       try {
@@ -3309,7 +3585,7 @@ window.__ModuleLoader__.load({
       window.removeEventListener('mouseup', onUp, true);
     };
   }
-
+  
   /** Keep the command editable if a different extension already owns its default on one profile. */
   function registerPluginShortcut(shortcuts, definition) {
     const defaults = { ...definition.defaults };
@@ -3323,7 +3599,7 @@ window.__ModuleLoader__.load({
       }
     }
   }
-
+  
   function registerShortcuts(ctx, controller, t, preferences) {
     const shortcuts = ctx.shortcuts;
     if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
@@ -3384,12 +3660,12 @@ window.__ModuleLoader__.load({
       }
     };
   }
-
+  
   const REPEAT_INTERVAL_MS = 90;
   const NAV_MESSAGE_DIRECTIONS = new Map([[COMMAND_IDS.prevMessage, 'up'], [COMMAND_IDS.nextMessage, 'down']]);
   const NAV_SHORTCUT_CAPTURE = { capture: true };
   const shortcutCompositions = new WeakMap();
-
+  
   /** Native repeats have no isComposing flag. All listeners in a document share its composition state. */
   function observeShortcutComposition(doc) {
     if (!doc?.addEventListener) return () => {};
@@ -3418,7 +3694,7 @@ window.__ModuleLoader__.load({
       if (--state.users === 0) state.dispose();
     };
   }
-
+  
   /** Desktop's priority bindings bypass their declared regions and modals before resolve(). */
   function shortcutContextAllowsNavigation(preferences, context = {}) {
     if (preferences?.isRecording?.() || context?.region === 'terminal' || context?.modal != null) return false;
@@ -3429,12 +3705,12 @@ window.__ModuleLoader__.load({
     }
     return !doc?.querySelector?.(SHORTCUT_OVERLAY);
   }
-
+  
   function shortcutInputGuarded(input) {
     return !input || input.defaultPrevented || input.isComposing || input.composing || input.keyCode === 229
       || input.key === 'Dead' || input.key === 'Process' || input.getModifierState?.('AltGraph');
   }
-
+  
   function bindingMatchesInput(binding, input) {
     if (!binding) return false;
     const sameKeys = binding.code === input.code && binding.secondCode === input.secondCode;
@@ -3444,12 +3720,12 @@ window.__ModuleLoader__.load({
     const expected = binding.modifiers || [];
     return modifiers.length === expected.length && modifiers.every((name) => expected.includes(name));
   }
-
+  
   function shortcutEntryMatches(entry, input) {
     return entry && entry.available !== false && !entry.issue && !entry.conflicts?.length
       && bindingMatchesInput(entry.binding, input);
   }
-
+  
   function makeMessageRepeatGate() {
     let lastAt = -Infinity;
     return (repeat) => {
@@ -3459,7 +3735,7 @@ window.__ModuleLoader__.load({
       return true;
     };
   }
-
+  
   /** Single physical keys which the host cannot register. Actions are keyed by command id. */
   function installLocalShortcutKeys(preferences, actions, { repeat = false } = {}) {
     if (typeof window === 'undefined' || !window.addEventListener || !preferences?.entry) return () => {};
@@ -3497,7 +3773,7 @@ window.__ModuleLoader__.load({
       offComposition();
     };
   }
-
+  
   /** Pure classifier of the original defaults. Runtime dispatch reads the effective bindings. */
   function messagePageDirection(event) {
     if (shortcutInputGuarded(event) || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return null;
@@ -3505,7 +3781,7 @@ window.__ModuleLoader__.load({
     if (event.code === 'PageDown') return 'down';
     return null;
   }
-
+  
   /** PageUp/PageDown supplement installed by the always-on basic tool registration. */
   function installPageMessageNavigation(preferences) {
     return installLocalShortcutKeys(preferences, {
@@ -3513,7 +3789,7 @@ window.__ModuleLoader__.load({
       [COMMAND_IDS.nextMessage]: () => navigateUserMessage('down'),
     }, { repeat: true });
   }
-
+  
   /** Classify an exact, active host-managed message binding on repeated input. */
   function repeatDirection(rows, input) {
     if (input?.kind !== 'keyboard' || input.repeat !== true || shortcutInputGuarded(input)) return null;
@@ -3523,7 +3799,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /** DSH consumes repeated host bindings without running their command. Only one adapter owns each repeat. */
   function installRepeatNavigation(ctx, preferences) {
     if (typeof window === 'undefined' || !ctx?.shortcuts) return () => {};
@@ -3552,7 +3828,7 @@ window.__ModuleLoader__.load({
       if (input.type === 'keydown') handle({ ...input.gesture, kind: 'keyboard' }, input.context, input.consume);
     }) ?? (() => {});
   }
-
+  
   /** Explain a binding in the editor using the same command names as DSH settings. */
   function describeShortcutEdit(shortcuts, binding, commandId) {
     if (!shortcuts || typeof shortcuts.describeBinding !== 'function') return null;
@@ -3586,7 +3862,7 @@ window.__ModuleLoader__.load({
   // column, and it may even replace the column element. Mutations and a short
   // settle burst after them cover that path; the burst follows the slide
   // animation even when nothing mutates any more.
-
+  
   // The main content column. It starts where the shell's sidebar ends, so its
   // edge is the visible edge of the content area, whatever overlay produced it.
   const BAR_INSET_SELECTOR = '[class*="_centerCol"]';
@@ -3613,7 +3889,7 @@ window.__ModuleLoader__.load({
     'data-sidebar-drawer',
     'data-animating',
   ];
-
+  
   function barReadRect(element) {
     try {
       const rect = element && typeof element.getBoundingClientRect === 'function'
@@ -3625,17 +3901,17 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function barOwnerDocument(bar) {
     if (bar && bar.ownerDocument) return bar.ownerDocument;
     return typeof document === 'undefined' ? null : document;
   }
-
+  
   function barView(doc) {
     if (doc && doc.defaultView) return doc.defaultView;
     return typeof window === 'undefined' ? null : window;
   }
-
+  
   /** Is the point at (x, y) painted by anything other than the bar? */
   function barPointCovered(bar, doc, x, y) {
     if (!doc || typeof doc.elementFromPoint !== 'function') return false;
@@ -3653,7 +3929,7 @@ window.__ModuleLoader__.load({
     }
     return true;
   }
-
+  
   /** The bottom row that owns `shell.bottom`; the bar sits inside it. */
   function barBottomRow(bar) {
     let node = bar && bar.parentElement ? bar.parentElement : null;
@@ -3663,7 +3939,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   function barColumnInFrame(frame) {
     if (!frame || !frame.children) return null;
     try {
@@ -3675,7 +3951,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /**
    * Resolve the main column. Normally it is a sibling of the bar's bottom row
    * inside the shell frame, so this walk is short; the document query is the
@@ -3693,12 +3969,12 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   function barClampInset(value, span) {
     if (!Number.isFinite(value) || value <= 0) return 0;
     return Math.min(value, Math.max(0, span));
   }
-
+  
   /**
    * One measurement pass: how far the bar's content must move in from each edge.
    * Returns { left: 0, right: 0 } whenever the answer is not confidently known
@@ -3711,22 +3987,22 @@ window.__ModuleLoader__.load({
     if (barRect === null) return empty;
     const doc = barOwnerDocument(bar);
     if (!doc) return empty;
-
+  
     const y = barRect.top + barRect.height / 2;
     const coveredLeft = barPointCovered(bar, doc, barRect.left + BAR_INSET_EDGE, y);
     const coveredRight = barPointCovered(bar, doc, barRect.right - BAR_INSET_EDGE, y);
     if (!coveredLeft && !coveredRight) return empty;
-
+  
     const columnRect = barReadRect(barColumn(doc, bar));
     if (columnRect === null) return empty;
-
+  
     const left = coveredLeft ? barClampInset(columnRect.left - barRect.left, barRect.width) : 0;
     const right = coveredRight ? barClampInset(barRect.right - columnRect.right, barRect.width) : 0;
     // Wholly masked (host drawer): do not squeeze the bar against the mask.
     if (left + right > barRect.width - BAR_INSET_MIN_CONTENT) return empty;
     return { left, right };
   }
-
+  
   function barWriteInset(bar, name, value) {
     const next = value > 0 ? `${Math.round(value)}px` : '0px';
     try {
@@ -3738,7 +4014,7 @@ window.__ModuleLoader__.load({
       // Style writes are best effort; a failed write keeps the CSS fallback.
     }
   }
-
+  
   /** Track the insets while the bar is mounted; returns the disposer. */
   function installBarInsets(bar) {
     const noop = () => {};
@@ -3747,14 +4023,14 @@ window.__ModuleLoader__.load({
     if (!doc) return noop;
     const view = barView(doc);
     if (!view) return noop;
-
+  
     const raf = typeof view.requestAnimationFrame === 'function'
       ? view.requestAnimationFrame.bind(view)
       : (callback) => setTimeout(callback, 16);
     const cancel = typeof view.cancelAnimationFrame === 'function'
       ? view.cancelAnimationFrame.bind(view)
       : (id) => clearTimeout(id);
-
+  
     let frame = null;
     let pending = false;
     let stopped = false;
@@ -3768,7 +4044,7 @@ window.__ModuleLoader__.load({
     let burstFrame = null;
     let burstFrames = 0;
     let burstUntil = 0;
-
+  
     const flush = () => {
       if (stopped) return;
       const column = barColumn(doc, bar);
@@ -3802,7 +4078,7 @@ window.__ModuleLoader__.load({
       barWriteInset(bar, '--dnh-inset-right', insets.right);
       if (changed) armSettle(false);
     };
-
+  
     const schedule = () => {
       if (stopped || pending) return;
       pending = true;
@@ -3818,7 +4094,7 @@ window.__ModuleLoader__.load({
         frame = null;
       }
     };
-
+  
     /**
      * Re-measure every frame for a short window. Covers overlays that slide in
      * after the mutation that introduced them, and mode switches where nothing
@@ -3840,13 +4116,13 @@ window.__ModuleLoader__.load({
       };
       burstFrame = raf(tick);
     };
-
+  
     const measureAfterMutation = () => {
       lastMutationAt = Date.now();
       schedule();
       armSettle(true);
     };
-
+  
     const onMutation = () => {
       if (stopped) return;
       const now = Date.now();
@@ -3865,7 +4141,7 @@ window.__ModuleLoader__.load({
       }
       schedule();
     };
-
+  
     if (typeof view.addEventListener === 'function') {
       try {
         view.addEventListener('resize', schedule);
@@ -3873,7 +4149,7 @@ window.__ModuleLoader__.load({
         // ignore
       }
     }
-
+  
     const MutationCtor = typeof MutationObserver !== 'undefined'
       ? MutationObserver
       : (view && typeof view.MutationObserver === 'function' ? view.MutationObserver : null);
@@ -3891,9 +4167,9 @@ window.__ModuleLoader__.load({
         mutationObserver = null;
       }
     }
-
+  
     schedule();
-
+  
     return () => {
       stopped = true;
       if (frame !== null) {
@@ -3962,7 +4238,7 @@ window.__ModuleLoader__.load({
       );
     };
   }
-
+  
   /**
    * Body of the "navigation history" tool page inside the toolset card. The card
    * owns the page header (title, description, status, switch), so this component
@@ -3990,7 +4266,7 @@ window.__ModuleLoader__.load({
           off();
         };
       }, []);
-
+  
       const visibleLabel = t('config.maxVisible');
       const choices = [];
       for (let value = MIN_VISIBLE; value <= MAX_VISIBLE; value += 1) {
@@ -4021,7 +4297,7 @@ window.__ModuleLoader__.load({
           next.click();
         },
       }, ...choices);
-
+  
       const widthLabel = t('config.entryWidth');
       const widthValue = formatText(t, 'config.widthValue', { width: entryWidth });
       const widthControl = h('div', { className: 'dnh-cfg-width' },
@@ -4037,7 +4313,7 @@ window.__ModuleLoader__.load({
         }),
         h('span', { className: 'dnh-cfg-value', 'aria-hidden': true }, widthValue),
       );
-
+  
       return h('div', {
         className: 'dnt-settings',
         'data-dsh-nav-history-config': '',
@@ -4065,7 +4341,7 @@ window.__ModuleLoader__.load({
       );
     };
   }
-
+  
   /** Back/forward chevron, built as a component so the bar owns no markup helpers. */
   function createNavIcon(React) {
     const h = React.createElement;
@@ -4094,14 +4370,16 @@ window.__ModuleLoader__.load({
       );
     };
   }
-
+  
   /**
-   * Bottom history strip: arrows, the visible window of pages and the n/m counter.
+   * Bottom navigation strip: back/forward arrows and the marked-conversation
+   * dock. Without a marks controller it keeps the original history-window
+   * rendering for embedders and tests that mount the bar on its own.
    * `gate` carries the tool's on/off state: when the navigation tool is switched
    * off the strip renders nothing, but the slot stays registered so flipping the
    * switch back on restores it without a reload.
    */
-  function createNavBar(React, controller, fallbackT, gate, preferences) {
+  function createNavBar(React, controller, fallbackT, gate, preferences, marks, marksT, marksGate, barMode) {
     const h = React.createElement;
     const NavIcon = createNavIcon(React);
     // The ref callback is created once so React only calls it on mount/unmount;
@@ -4139,9 +4417,14 @@ window.__ModuleLoader__.load({
     };
     return function NavBar(props) {
       const t = props && typeof props.t === 'function' ? props.t : fallbackT;
+      const pinT = typeof marksT === 'function' ? marksT : t;
       const [enabled, setEnabled] = React.useState(() => (gate ? gate.enabled() : true));
       const [snapshot, setSnapshot] = React.useState(controller.getSnapshot());
       const [, refreshShortcuts] = React.useState(0);
+      const [pinned, setPinned] = React.useState(() => (marks && typeof marks.getPinnedEntries === 'function' ? marks.getPinnedEntries() : []));
+      const [marksEnabled, setMarksEnabled] = React.useState(() => (marksGate ? marksGate.enabled() : true));
+      const [historyDock, setHistoryDock] = React.useState(() => (barMode ? barMode.isHistory() : false));
+      const [menuOpen, setMenuOpen] = React.useState(false);
       React.useEffect(() => {
         let alive = true;
         const refresh = () => {
@@ -4149,18 +4432,59 @@ window.__ModuleLoader__.load({
         };
         const off = controller.subscribe(refresh);
         const offShortcuts = preferences?.subscribe(() => refreshShortcuts((version) => version + 1));
+        const offBarMode = barMode ? barMode.subscribe(() => {
+          if (alive) setHistoryDock(barMode.isHistory());
+        }) : null;
         const offGate = gate ? gate.subscribe(() => setEnabled(gate.enabled())) : null;
         refresh();
         return () => {
           alive = false;
           off();
           offShortcuts?.();
+          if (typeof offBarMode === 'function') offBarMode();
           if (typeof offGate === 'function') offGate();
         };
       }, []);
-
+      React.useEffect(() => {
+        if (!marks || typeof marks.subscribe !== 'function') return undefined;
+        let alive = true;
+        const refresh = () => {
+          if (alive) setPinned(typeof marks.getPinnedEntries === 'function' ? marks.getPinnedEntries() : []);
+        };
+        const off = marks.subscribe(refresh);
+        const offGate = marksGate ? marksGate.subscribe(() => {
+          if (alive) setMarksEnabled(marksGate.enabled());
+        }) : null;
+        refresh();
+        return () => {
+          alive = false;
+          off();
+          if (typeof offGate === 'function') offGate();
+        };
+      }, []);
+      React.useEffect(() => {
+        if (!menuOpen || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+        const outside = (event) => {
+          const target = event && event.target;
+          if (target && typeof target.closest === 'function' && target.closest('[data-dsh-nav-history="more"]')) return;
+          setMenuOpen(false);
+        };
+        const escape = (event) => {
+          if (!event || event.key !== 'Escape') return;
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          setMenuOpen(false);
+        };
+        document.addEventListener('pointerdown', outside, true);
+        document.addEventListener('keydown', escape, true);
+        return () => {
+          document.removeEventListener('pointerdown', outside, true);
+          document.removeEventListener('keydown', escape, true);
+        };
+      }, [menuOpen]);
+  
       if (!enabled) return null;
-
+  
       const buttonTitle = (action) => {
         const entry = preferences?.entry(COMMAND_IDS[action]);
         const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
@@ -4171,7 +4495,7 @@ window.__ModuleLoader__.load({
           .replace('{index}', String(snapshot.index + 1))
           .replace('{total}', String(snapshot.length))
         : '';
-
+  
       const children = [
         h(
           'button',
@@ -4199,8 +4523,125 @@ window.__ModuleLoader__.load({
         ),
         h('span', { className: 'dnh-sep', 'aria-hidden': 'true' }),
       ];
-
-      if (snapshot.items.length <= 1) {
+  
+      const pinIcon = (state, key) => {
+        if (state === 'running') {
+          return h('svg', {
+            key,
+            className: 'dnh-pin-spinner',
+            viewBox: '0 0 24 24',
+            width: 13,
+            height: 13,
+            'aria-hidden': 'true',
+            focusable: 'false',
+          },
+            h('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, opacity: 0.22 }),
+            h('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', strokeDasharray: '16 41' }),
+          );
+        }
+        if (state === 'waiting' || state === 'failed' || state === 'completed') {
+          return h('span', {
+            key,
+            className: 'smk-state-dot dnh-pin-dot',
+            'data-state': state === 'completed' ? 'done' : state === 'failed' ? 'error' : 'warning',
+            'aria-hidden': 'true',
+          });
+        }
+        return null;
+      };
+      const statusTitle = (entry) => (entry.status && entry.status !== 'idle'
+        ? `${entry.title || pinT('history.emptyLabel')} · ${pinT(`pin.status.${entry.status}`)}`
+        : (entry.title || pinT('history.emptyLabel')));
+      const openPinned = (sessionId) => {
+        setMenuOpen(false);
+        if (typeof controller.openSession === 'function') controller.openSession(sessionId);
+        else if (typeof marks.open === 'function') marks.open(sessionId);
+      };
+      const removePinned = (sessionId) => {
+        marks.toggle(sessionId);
+        setMenuOpen(false);
+      };
+  
+      if (marks && !historyDock) {
+        const list = marksEnabled ? pinned : [];
+        const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
+        const hidden = list.slice(visible.length);
+        if (list.length === 0) {
+          children.push(h('span', { key: 'pin-empty', className: 'dnh-pin-empty' }, pinT('pin.empty')));
+        }
+        for (const entry of visible) {
+          const label = entry.title || pinT('history.untitled');
+          children.push(h('div', {
+            key: `pin-${entry.sessionId}`,
+            className: 'dnh-pin',
+            style: { maxWidth: `${snapshot.entryWidth}px` },
+            'data-session-mark': entry.sessionId,
+            'data-state': entry.status,
+          },
+            h('button', {
+              type: 'button',
+              className: 'dnh-item dnh-pin-main',
+              title: statusTitle(entry),
+              'data-session-id': entry.sessionId,
+              onClick: () => openPinned(entry.sessionId),
+            },
+              pinIcon(entry.status, 'state'),
+              h('span', { className: 'dnh-pin-title' }, label),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'dnh-pin-remove',
+              title: pinT('pin.unmark'),
+              'aria-label': `${pinT('pin.unmark')} ${label}`,
+              onClick: (event) => {
+                event?.stopPropagation?.();
+                removePinned(entry.sessionId);
+              },
+            }, '×'),
+          ));
+        }
+        if (hidden.length > 0) {
+          const moreLabel = `${pinT('pin.more')} ${hidden.length}`;
+          children.push(h('div', { key: 'pin-more', className: 'dnh-more-wrap', 'data-dsh-nav-history': 'more' },
+            h('button', {
+              type: 'button',
+              className: 'dnh-item dnh-more-btn',
+              title: pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+              'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+              'aria-haspopup': 'menu',
+              'aria-expanded': menuOpen,
+              onClick: () => setMenuOpen((current) => !current),
+            }, moreLabel),
+            menuOpen ? h('div', {
+              className: 'dnh-more-menu',
+              role: 'menu',
+              'aria-label': pinT('pin.moreTitle').replace('{count}', String(hidden.length)),
+            },
+              h('div', { className: 'dnh-more-head' }, pinT('pin.moreTitle').replace('{count}', String(hidden.length))),
+              ...hidden.map((entry) => {
+                const label = entry.title || pinT('history.untitled');
+                return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
+                  h('button', {
+                    type: 'button',
+                    role: 'menuitem',
+                    className: 'dnh-more-main',
+                    title: statusTitle(entry),
+                    'data-session-id': entry.sessionId,
+                    onClick: () => openPinned(entry.sessionId),
+                  }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnh-more-remove',
+                    title: pinT('pin.unmark'),
+                    'aria-label': `${pinT('pin.unmark')} ${label}`,
+                    onClick: () => removePinned(entry.sessionId),
+                  }, '×'),
+                );
+              }),
+            ) : null,
+          ));
+        }
+      } else if (snapshot.items.length <= 1) {
         const current = snapshot.items[0];
         children.push(
           h(
@@ -4233,11 +4674,11 @@ window.__ModuleLoader__.load({
           );
         }
       }
-
-      if (count !== '') {
+  
+      if ((!marks || historyDock) && count !== '') {
         children.push(h('span', { key: 'count', className: 'dnh-count', 'aria-hidden': 'true' }, count));
       }
-
+  
       return h(
         'div',
         {
@@ -4268,7 +4709,7 @@ window.__ModuleLoader__.load({
   const MP_REGIONS = ['page', 'editable'];
   /** Physical-key defaults; users can rebind every one of them in Settings → Shortcuts. */
   const MP_MODIFIERS = ['alt', 'shift'];
-
+  
   /**
    * Host command id of one slot. Ids follow `nav-history.presets.<action>` so the
    * settings list (sorted by id) keeps the whole model-presets tool adjacent;
@@ -4279,45 +4720,45 @@ window.__ModuleLoader__.load({
   function presetCommandId(slot) {
     return `nav-history.presets.slot${Number(slot)}`;
   }
-
+  
   /** Effort commands of the same tool. */
   const MP_EFFORT_UP_ID = 'nav-history.presets.effort.up';
   const MP_EFFORT_DOWN_ID = 'nav-history.presets.effort.down';
-
+  
   /** Opens DSH's native composer model menu, where the preset rows live. */
   const MP_MODEL_MENU_ID = 'nav-history.presets.model-menu';
-
+  
   /** Ids used before the per-tool prefix: their stored overrides are migrated once. */
   function legacyPresetCommandId(slot) {
     return `nav-history.preset.slot${Number(slot)}`;
   }
-
+  
   const MP_LEGACY_EFFORT_UP_ID = 'nav-history.effort.up';
   const MP_LEGACY_EFFORT_DOWN_ID = 'nav-history.effort.down';
 
   // DSH keeps the draft element mounted while the Session bound to it changes.
   const COMPOSER_EDITOR = '[data-composer-card] [data-composer-input][contenteditable="true"]';
   const COMPOSER_SESSION = '[data-conversation-session]';
-
+  
   function composerEditorOf(node) {
     const element = node?.nodeType === 1 ? node : node?.parentElement;
     return element?.closest?.(COMPOSER_EDITOR) ?? null;
   }
-
+  
   function composerSessionOf(element) {
     return element?.closest?.(COMPOSER_SESSION)?.getAttribute('data-conversation-session') ?? null;
   }
-
+  
   function composerIsVisible(editor) {
     if (editor.isConnected === false || editor.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]')) return false;
     if (typeof editor.checkVisibility === 'function') return editor.checkVisibility({ visibilityProperty: true });
     return typeof editor.getClientRects !== 'function' || editor.getClientRects().length > 0;
   }
-
+  
   function composerSelection(doc) {
     return doc.getSelection?.() ?? doc.defaultView?.getSelection?.() ?? null;
   }
-
+  
   /** Restore a valid selection in the focused editor, including backward selections. */
   function restoreComposerSelection(doc, editor, memory) {
     if (composerEditorOf(doc.activeElement) !== editor || composerSessionOf(editor) !== memory.sessionId) return;
@@ -4337,19 +4778,19 @@ window.__ModuleLoader__.load({
       // The editor can replace its text nodes between focus and selection restoration.
     }
   }
-
+  
   /** One focus operation for the basic command, model picks, and menu dismissal. */
   function createComposerFocus(ctx) {
     let selections = new WeakMap();
     let tracking = null;
     let disposed = false;
     let revision = 0;
-
+  
     function currentSession() {
       const location = readLocation(ctx);
       return location.panelId === null || location.panelId === 'conversation' ? location.sessionId : null;
     }
-
+  
     function install() {
       if (tracking) return () => {};
       disposed = false;
@@ -4381,7 +4822,7 @@ window.__ModuleLoader__.load({
       tracking = stop;
       return stop;
     }
-
+  
     /** A supplied id pins an asynchronous return to the Session that opened the menu. */
     function focus(expectedSessionId) {
       const sessionId = currentSession();
@@ -4398,7 +4839,7 @@ window.__ModuleLoader__.load({
         if (!editors.length) return false;
         if (editors.includes(composerEditorOf(doc.activeElement))) return true;
       }
-
+  
       const remembered = new Map(editors.map((editor) => [editor, selections.get(editor)]));
       let requested = false;
       try {
@@ -4434,7 +4875,7 @@ window.__ModuleLoader__.load({
       }
       return true;
     }
-
+  
     return { install, focus };
   }
 
@@ -4450,7 +4891,7 @@ window.__ModuleLoader__.load({
    */
   function registerBasicShortcuts(ctx, composer, t, preferences) {
     const shortcuts = ctx.shortcuts;
-
+  
     const previous = { code: 'ArrowUp', modifiers: ['control'] };
     const next = { code: 'ArrowDown', modifiers: ['control'] };
     const focus = { code: 'KeyI', modifiers: ['alt'] };
@@ -4548,7 +4989,7 @@ window.__ModuleLoader__.load({
     'presets.slotNumber': '槽位 {slot}',
     'presets.defaultEffort': '默认',
     'presets.remember': '切换模型时恢复各自档位',
-
+  
     'config.title': '常用模型配置',
     'config.groupSlots': '配置槽位',
     'config.groupBehavior': '常规',
@@ -4581,12 +5022,12 @@ window.__ModuleLoader__.load({
     'config.searchModel': '搜索模型…',
     'config.selectModel': '选择模型',
     'config.noModelMatch': '没有匹配的模型',
-
+  
     'shortcut.preset': '切换到常用模型配置 {slot}',
     'shortcut.effortUp': '提高思考档位',
     'shortcut.effortDown': '降低思考档位',
     'shortcut.modelMenu': '打开模型选择菜单',
-
+  
     'toast.preset': '已切换 · {slot} {label} · {effort}',
     'toast.effort': '思考档位 · {effort}',
     'toast.noSession': '请先打开一个会话',
@@ -4606,7 +5047,7 @@ window.__ModuleLoader__.load({
     'toast.failed': '切换失败：{message}',
     'toast.noDir': '读不到模型目录，请重试',
   };
-
+  
   const mpEn = {
     'presets.title': 'Model presets',
     'presets.numberHint': 'Press 1–9 to select a preset',
@@ -4616,7 +5057,7 @@ window.__ModuleLoader__.load({
     'presets.slotNumber': 'Slot {slot}',
     'presets.defaultEffort': 'Default',
     'presets.remember': 'Restore each model\'s effort',
-
+  
     'config.title': 'Model presets',
     'config.groupSlots': 'Preset slots',
     'config.groupBehavior': 'General',
@@ -4649,12 +5090,12 @@ window.__ModuleLoader__.load({
     'config.searchModel': 'Search models…',
     'config.selectModel': 'Choose a model',
     'config.noModelMatch': 'No matching models',
-
+  
     'shortcut.preset': 'Switch to model preset {slot}',
     'shortcut.effortUp': 'Raise thinking effort',
     'shortcut.effortDown': 'Lower thinking effort',
     'shortcut.modelMenu': 'Open the model menu',
-
+  
     'toast.preset': 'Switched · {slot} {label} · {effort}',
     'toast.effort': 'Thinking effort · {effort}',
     'toast.noSession': 'Open a session first',
@@ -4834,7 +5275,7 @@ window.__ModuleLoader__.load({
       text-overflow: ellipsis;
       pointer-events: none;
     }
-
+  
     .dmp-cfg-list {
       margin: 0;
       padding: 0;
@@ -4884,7 +5325,7 @@ window.__ModuleLoader__.load({
       border-top: 1px solid var(--dsw-alias-border-l1);
     }
     .dmp-slot-actions .dnt-danger { margin-inline-start: auto; }
-
+  
     .dmp-add-form, .dmp-add-fields, .dmp-picker, .dmp-picker-group {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -4967,7 +5408,7 @@ window.__ModuleLoader__.load({
       border-width: 0 1.5px 1.5px 0;
       transform: translateY(-60%) rotate(45deg);
     }
-
+  
     @container dnt-toolset (max-width: 520px) {
       .dmp-cfg-item { grid-template-columns: auto auto minmax(0, 1fr) auto; }
       .dmp-cfg-name { grid-column: 3 / -1; }
@@ -4982,13 +5423,13 @@ window.__ModuleLoader__.load({
     const index = Number(slot) - 1;
     return Number.isInteger(index) && index >= 0 && index < MP_SLOT_BADGES.length ? MP_SLOT_BADGES[index] : String(slot);
   }
-
+  
   /** Stable identity of a model route; empty when the selection is incomplete. */
   function routeKey(selection) {
     if (!selection || !isNonEmptyString(selection.provider) || !isNonEmptyString(selection.model)) return '';
     return `${selection.provider}/${selection.model}`;
   }
-
+  
   /** The catalog entry for one provider/model pair, or null. */
   function findModel(groups, provider, model) {
     const list = Array.isArray(groups) ? groups : [];
@@ -5000,19 +5441,19 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /** Adapter-declared reasoning levels, in the provider's order (low → high). */
   function effortLevels(model) {
     const reasoning = model && model.reasoning;
     return reasoning && Array.isArray(reasoning.efforts) ? reasoning.efforts : [];
   }
-
+  
   /** The provider's default level, or undefined when it declares none. */
   function defaultEffort(model) {
     const reasoning = model && model.reasoning;
     return reasoning && isNonEmptyString(reasoning.defaultEffort) ? reasoning.defaultEffort : undefined;
   }
-
+  
   /** Localized label of one level id, falling back to the raw id. */
   function effortLabel(levels, id) {
     if (!isNonEmptyString(id)) return undefined;
@@ -5021,13 +5462,13 @@ window.__ModuleLoader__.load({
     }
     return id;
   }
-
+  
   /** Effective effort of a selection: explicit value, else the model default. */
   function effectiveEffort(model, selection) {
     if (selection && isNonEmptyString(selection.reasoningEffort)) return selection.reasoningEffort;
     return defaultEffort(model);
   }
-
+  
   /**
    * DSH-style slot title: the model display name followed by the effort's
    * display name — the same composition as the composer's model trigger. A
@@ -5040,7 +5481,7 @@ window.__ModuleLoader__.load({
       : undefined;
     return effort === undefined || effort === '' ? name : `${name} ${effort}`;
   }
-
+  
   /**
    * Case-insensitive model search over the provider name, model id and display
    * name. Returns the catalog groups with only the matching models, in catalog
@@ -5080,13 +5521,13 @@ window.__ModuleLoader__.load({
       showToast: MP_DEFAULT_TOAST,
     };
   }
-
+  
   /** `"3"` for 3 within 1..9, otherwise null. */
   function presetSlotKey(slot) {
     const value = Number(slot);
     return Number.isInteger(value) && value >= MP_SLOT_MIN && value <= MP_SLOT_MAX ? String(value) : null;
   }
-
+  
   /** Coerce one stored preset; invalid or incomplete entries are dropped. */
   function normalizePreset(raw) {
     if (!raw || !isNonEmptyString(raw.provider) || !isNonEmptyString(raw.model)) return null;
@@ -5098,12 +5539,12 @@ window.__ModuleLoader__.load({
     }
     return preset;
   }
-
+  
   /** Coerce the whole stored document; unknown shapes fall back to defaults. */
   function normalizePresetState(raw) {
     const base = presetEmptyState();
     if (!raw || typeof raw !== 'object') return base;
-
+  
     const slots = {};
     const rawSlots = raw.slots && typeof raw.slots === 'object' ? raw.slots : {};
     for (const key of Object.keys(rawSlots)) {
@@ -5112,7 +5553,7 @@ window.__ModuleLoader__.load({
       const preset = normalizePreset(rawSlots[key]);
       if (preset !== null) slots[slot] = preset;
     }
-
+  
     const memory = {};
     const rawMemory = raw.memory && typeof raw.memory === 'object' ? raw.memory : {};
     for (const key of Object.keys(rawMemory)) {
@@ -5121,7 +5562,7 @@ window.__ModuleLoader__.load({
       if (value === null) memory[key] = null;
       else if (isNonEmptyString(value)) memory[key] = value;
     }
-
+  
     return {
       version: 1,
       slots,
@@ -5130,7 +5571,7 @@ window.__ModuleLoader__.load({
       showToast: typeof raw.showToast === 'boolean' ? raw.showToast : MP_DEFAULT_TOAST,
     };
   }
-
+  
   /** Lowest free slot number, or null when all nine are taken. */
   function firstEmptyPresetSlot(state) {
     for (let slot = MP_SLOT_MIN; slot <= MP_SLOT_MAX; slot += 1) {
@@ -5138,7 +5579,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /**
    * Renumber occupied slots to 1..N, keeping their order. Slot numbers are
    * positions: deleting a middle slot shifts the following presets down, so the
@@ -5157,7 +5598,7 @@ window.__ModuleLoader__.load({
     });
     return next;
   }
-
+  
   /**
    * The slot a new preset should occupy: one past the current highest slot, so a
    * deleted slot is never backfilled by the next add. Falls back to the first
@@ -5170,14 +5611,14 @@ window.__ModuleLoader__.load({
     if (highest < MP_SLOT_MAX && state.slots[String(highest + 1)] === undefined) return highest + 1;
     return firstEmptyPresetSlot(state);
   }
-
+  
   /** Occupied slots in ascending order. */
   function orderedPresetSlots(state) {
     return Object.keys(state.slots)
       .map(Number)
       .sort((left, right) => left - right);
   }
-
+  
   /**
    * The nearest occupied slot in one direction, or null at the edge. Reordering
    * walks occupied slots only, so gaps left by deletions never become rows.
@@ -5190,7 +5631,7 @@ window.__ModuleLoader__.load({
     if (target < 0 || target >= occupied.length) return null;
     return occupied[target];
   }
-
+  
   /**
    * Swap the presets of two slots; every other slot keeps its position. Slot
    * numbers are positional identities (their shortcut defaults follow the
@@ -5210,7 +5651,7 @@ window.__ModuleLoader__.load({
     if (leftPreset !== undefined) slots[second] = leftPreset;
     return { ...state, slots };
   }
-
+  
   /** Immutable write of one slot. */
   function setPreset(state, slot, preset) {
     const key = presetSlotKey(slot);
@@ -5219,7 +5660,7 @@ window.__ModuleLoader__.load({
     if (normalized === null) return state;
     return { ...state, slots: { ...state.slots, [key]: normalized } };
   }
-
+  
   /** Immutable removal of one slot. */
   function removePresetSlot(state, slot) {
     const key = presetSlotKey(slot);
@@ -5228,13 +5669,13 @@ window.__ModuleLoader__.load({
     delete slots[key];
     return { ...state, slots };
   }
-
+  
   /** Immutable removal of every slot; the remembered efforts stay. */
   function clearPresets(state) {
     if (Object.keys(state.slots).length === 0) return state;
     return { ...state, slots: {} };
   }
-
+  
   /**
    * The slot whose preset equals the selection, or null. Comparison is on the
    * route plus the *effective* effort (explicit value, else the model default),
@@ -5254,7 +5695,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /**
    * Move one level through the adapter's list.
    * @returns `{ id, atEnd, reason }`: `atEnd` with reason `edge` means the edge
@@ -5273,7 +5714,7 @@ window.__ModuleLoader__.load({
     if (next < 0 || next >= list.length) return { id: null, atEnd: true, reason: 'edge' };
     return { id: list[next].id, atEnd: false, reason: '' };
   }
-
+  
   /**
    * Decide what one directory snapshot means.
    *
@@ -5289,14 +5730,14 @@ window.__ModuleLoader__.load({
     const route = routeKey(input.selection);
     if (route === '') return { action: 'none', route: undefined, effort: undefined };
     const effort = isNonEmptyString(input.selection.reasoningEffort) ? input.selection.reasoningEffort : null;
-
+  
     if (route !== input.lastRoute) {
       if (input.enabled === false) return { action: 'none', route, effort };
       const remembered = memory[route];
       if (!isNonEmptyString(remembered) || remembered === effort) return { action: 'none', route, effort };
       return { action: 'restore', route, effort: remembered, from: effort };
     }
-
+  
     if (effort !== input.lastEffort) return { action: 'remember', route, effort };
     return { action: 'none', route, effort };
   }
@@ -5316,7 +5757,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   /** Load and normalize the stored state. */
   function loadPresetState() {
     const raw = presetReadRaw();
@@ -5327,7 +5768,7 @@ window.__ModuleLoader__.load({
       return normalizePresetState(null);
     }
   }
-
+  
   /** Persist the state; a full or disabled storage keeps the session usable. */
   function savePresetState(state) {
     try {
@@ -5357,7 +5798,7 @@ window.__ModuleLoader__.load({
     const composer = options.composer ?? createComposerFocus(ctx);
     /** Tool on/off switch owned by the toolset card; disabled means "hands off". */
     const isEnabled = typeof options.isEnabled === 'function' ? options.isEnabled : () => true;
-
+  
     /* Compact a legacy stored document once: slot numbers are positions, so a
        hole left by an older build must not show up as a gap in the list. */
     let state = compactPresetSlots(loadPresetState());
@@ -5375,7 +5816,7 @@ window.__ModuleLoader__.load({
     let shortcutWriteQueue = Promise.resolve();
     let toast = null;
     let toastTimer = null;
-
+  
     function subscribe(listener) {
       if (typeof listener !== 'function') return () => {};
       listeners.add(listener);
@@ -5383,7 +5824,7 @@ window.__ModuleLoader__.load({
         listeners.delete(listener);
       };
     }
-
+  
     function publish() {
       for (const listener of Array.from(listeners)) {
         try {
@@ -5393,15 +5834,15 @@ window.__ModuleLoader__.load({
         }
       }
     }
-
+  
     function getSnapshot() {
       return state;
     }
-
+  
     function getToast() {
       return toast;
     }
-
+  
     function notify(text) {
       if (!text) return;
       toast = { text: String(text), seq: toast ? toast.seq + 1 : 1 };
@@ -5413,7 +5854,7 @@ window.__ModuleLoader__.load({
       }, MP_TOAST_MS);
       publish();
     }
-
+  
     /** Localized text with `{name}` placeholders replaced by hand. */
     function format(key, vars) {
       let text = t(key);
@@ -5423,7 +5864,7 @@ window.__ModuleLoader__.load({
       }
       return text;
     }
-
+  
     function service(name) {
       for (const source of [scope, ctx]) {
         if (!source) continue;
@@ -5436,7 +5877,7 @@ window.__ModuleLoader__.load({
       }
       return undefined;
     }
-
+  
     function currentSessionId() {
       const workspace = service('uiWorkspace');
       try {
@@ -5464,7 +5905,7 @@ window.__ModuleLoader__.load({
       }
       return null;
     }
-
+  
     function isSubagent(id) {
       const sessions = service('sessions');
       try {
@@ -5475,7 +5916,7 @@ window.__ModuleLoader__.load({
         return false;
       }
     }
-
+  
     function directoryFor(id) {
       const models = service('modelDirectories');
       if (!models || typeof models.directoryFor !== 'function' || !id) return null;
@@ -5485,26 +5926,26 @@ window.__ModuleLoader__.load({
         return null;
       }
     }
-
+  
     function directoryStore(id) {
       const directory = directoryFor(id);
       return directory ? directory.store : null;
     }
-
+  
     function persist() {
       savePresetState(state);
     }
-
+  
     function setScope(next) {
       scope = next || null;
     }
-
+  
     function detach() {
       unbind();
       scope = null;
       activeSession = null;
     }
-
+  
     /** Follow the active session: rebind the directory subscription on change. */
     function bind() {
       const id = currentSessionId();
@@ -5518,7 +5959,7 @@ window.__ModuleLoader__.load({
       if (id === null) return;
       attach(id);
     }
-
+  
     function attach(id) {
       const directory = directoryFor(id);
       if (!directory) return;
@@ -5535,7 +5976,7 @@ window.__ModuleLoader__.load({
       deferredRestore = null;
       onStore();
     }
-
+  
     function unbind() {
       if (bound && typeof bound.off === 'function') {
         try {
@@ -5550,7 +5991,7 @@ window.__ModuleLoader__.load({
       lastEffort = null;
       deferredRestore = null;
     }
-
+  
     /** The first snapshot of a binding only seeds bookkeeping; it never restores. */
     function onStore() {
       if (!bound || restoring) return;
@@ -5562,14 +6003,14 @@ window.__ModuleLoader__.load({
       }
       const selection = snapshot && snapshot.current;
       if (!selection) return;
-
+  
       if (priming) {
         priming = false;
         lastRoute = routeKey(selection);
         lastEffort = selection.reasoningEffort || null;
         return;
       }
-
+  
       const decision = decidePresetSync({
         lastRoute,
         lastEffort,
@@ -5579,7 +6020,7 @@ window.__ModuleLoader__.load({
       });
       if (decision.route === undefined) return;
       if (deferredRestore !== null && deferredRestore.route !== decision.route) deferredRestore = null;
-
+  
       if (decision.action === 'remember') {
         /* A disabled tool defers the restore instead of performing it, so the
          * next publish is usually the provider resolving that model's default
@@ -5592,7 +6033,7 @@ window.__ModuleLoader__.load({
         lastRoute = decision.route;
         lastEffort = decision.effort;
         if (resolution) return;
-
+  
         /* Remembering keeps working while the tool is off: the promise is "this
          * model's last explicit effort", and dropping those edits would make a
          * re-enabled tool restore a staler value than the user last chose. */
@@ -5603,12 +6044,12 @@ window.__ModuleLoader__.load({
         }
         return;
       }
-
+  
       lastRoute = decision.route;
       /* Track the effort the session actually shows, not the one we wanted to
        * restore: a skipped restore must not look like an explicit change later. */
       lastEffort = decision.action === 'restore' ? (decision.from === undefined ? null : decision.from) : decision.effort;
-
+  
       if (decision.action === 'restore') {
         if (!isEnabled()) {
           deferredRestore = { route: decision.route, from: lastEffort, target: decision.effort };
@@ -5624,7 +6065,7 @@ window.__ModuleLoader__.load({
         void restore(bound.directory, selection, decision.effort);
       }
     }
-
+  
     /** One corrective select per route change; failures stay silent. */
     async function restore(directory, selection, effort) {
       restoring = true;
@@ -5640,7 +6081,7 @@ window.__ModuleLoader__.load({
         restoring = false;
       }
     }
-
+  
     async function ensureCatalog(directory) {
       let snapshot = null;
       try {
@@ -5660,7 +6101,7 @@ window.__ModuleLoader__.load({
         return null;
       }
     }
-
+  
     /**
      * Select one complete model route; `describe` builds the confirmation toast.
      * @returns whether the host accepted the selection.
@@ -5695,7 +6136,7 @@ window.__ModuleLoader__.load({
         ? selection.effort
         : undefined;
       const route = routeKey({ provider: selection.provider, model: selection.model });
-
+  
       restoring = true;
       let result = null;
       try {
@@ -5707,7 +6148,7 @@ window.__ModuleLoader__.load({
       } finally {
         restoring = false;
       }
-
+  
       if (!result || result.ok !== true) {
         const error = result && result.error;
         const detail = error
@@ -5718,7 +6159,7 @@ window.__ModuleLoader__.load({
           : format('toast.failed', { message: detail }));
         return false;
       }
-
+  
       if (sessionId === activeSession) {
         lastRoute = route;
         lastEffort = effort === undefined ? null : effort;
@@ -5731,7 +6172,7 @@ window.__ModuleLoader__.load({
           publish();
         }
       }
-
+  
       if (typeof describe === 'function') {
         const text = describe({
           model,
@@ -5744,7 +6185,7 @@ window.__ModuleLoader__.load({
       }
       return true;
     }
-
+  
     /** Apply slot `slot`; `fromShortcut` adds the keyboard confirmation toast. */
     async function applySlot(slot, options) {
       const opts = options || {};
@@ -5764,7 +6205,7 @@ window.__ModuleLoader__.load({
         describe,
       );
     }
-
+  
     /** Raise (delta > 0) or lower the current model's effort one level. */
     async function stepEffort(delta) {
       const sessionId = currentSessionId();
@@ -5807,7 +6248,7 @@ window.__ModuleLoader__.load({
         state.showToast ? (info) => format('toast.effort', { effort: info.effortName }) : null,
       );
     }
-
+  
     /** Save the active session's current selection into the first free slot. */
     function saveCurrent() {
       const sessionId = currentSessionId();
@@ -5843,7 +6284,7 @@ window.__ModuleLoader__.load({
       if (result.ok) return result.slot;
       return typeof result.slot === 'number' ? result.slot : null;
     }
-
+  
     /**
      * Add one provider/model/effort combination to the first free slot. The
      * settings page calls this with the picker's choice; the model menu calls it
@@ -5885,7 +6326,7 @@ window.__ModuleLoader__.load({
       }
       return { ok: true, slot };
     }
-
+  
     /** Ensure the active session's model catalog is loaded for the picker. */
     function loadCatalog() {
       const directory = directoryFor(currentSessionId());
@@ -5898,7 +6339,7 @@ window.__ModuleLoader__.load({
         return Promise.resolve(null);
       }
     }
-
+  
     function deleteSlot(slot) {
       if (!state.slots[String(slot)]) return;
       const ordered = orderedPresetSlots(state);
@@ -5911,7 +6352,7 @@ window.__ModuleLoader__.load({
       queueSlotShortcutMoves(moves);
       notify(format('toast.removed', { slot: slotBadge(slot) }));
     }
-
+  
     /** Exchange two occupied slots (drag reorder); returns whether it moved. */
     function moveSlotTo(from, to) {
       const left = Number(from);
@@ -5920,7 +6361,7 @@ window.__ModuleLoader__.load({
       if (!state.slots[String(left)] || !state.slots[String(right)]) return false;
       return swapSlotsWithShortcuts(left, right);
     }
-
+  
     function clearAll() {
       if (Object.keys(state.slots).length === 0) return;
       state = clearPresets(state);
@@ -5928,26 +6369,26 @@ window.__ModuleLoader__.load({
       publish();
       notify(format('toast.cleared'));
     }
-
+  
     function setRemember(value) {
       state = { ...state, rememberEffort: Boolean(value) };
       persist();
       publish();
     }
-
+  
     function setShowToast(value) {
       state = { ...state, showToast: Boolean(value) };
       persist();
       publish();
     }
-
+  
     /** Reorder: swap this slot's preset with the nearest occupied neighbour. */
     function moveSlot(slot, delta) {
       const target = neighborSlot(state, slot, delta);
       if (target === null) return false;
       return swapSlotsWithShortcuts(Number(slot), target);
     }
-
+  
     /** Compare the physical key or key pair and the complete modifier set. */
     function sameShortcutBinding(left, right) {
       const leftBinding = left === undefined ? null : left;
@@ -5961,14 +6402,14 @@ window.__ModuleLoader__.load({
       return leftModifiers.length === rightModifiers.length
         && leftModifiers.every((modifier) => rightModifiers.includes(modifier));
     }
-
+  
     /** Whether a binding is just "the chord of this slot number". */
     function followsSlotNumber(slot, binding) {
       if (!binding) return false;
       const chord = slotChord(slot);
       return chord !== null && sameShortcutBinding(binding, chord);
     }
-
+  
     /**
      * The effective binding of a slot command, or `known:false` when the command
      * is not registered (service absent or catalog not ready yet).
@@ -5978,7 +6419,7 @@ window.__ModuleLoader__.load({
       if (!info) return { known: false, binding: null };
       return { known: true, binding: info.binding === undefined ? null : info.binding };
     }
-
+  
     /**
      * Shortcuts belong to the preset, not the position: a custom binding moves
      * with its slot content, while a follow-the-number binding is re-resolved to
@@ -5997,7 +6438,7 @@ window.__ModuleLoader__.load({
       if (!sameShortcutBinding(targetRight, rightInfo.binding)) moves.push({ slot: right, binding: targetRight });
       return moves;
     }
-
+  
     /** Same rule for the downward shift after a deletion. */
     function planCompactionShortcutMoves(orderedSlots, removedSlot) {
       const bindings = new Map();
@@ -6018,7 +6459,7 @@ window.__ModuleLoader__.load({
       });
       return moves;
     }
-
+  
     /**
      * Apply planned writes one at a time: every edit reads the fresh config
      * revision, so two quick drags cannot race over the same revision.
@@ -6035,7 +6476,7 @@ window.__ModuleLoader__.load({
           console.warn('[nav-history] slot shortcut move failed:', error);
         });
     }
-
+  
     /** Swap slot content and carry its shortcuts along. */
     function swapSlotsWithShortcuts(left, right) {
       const moves = planSwapShortcutMoves(left, right);
@@ -6047,12 +6488,12 @@ window.__ModuleLoader__.load({
       queueSlotShortcutMoves(moves);
       return true;
     }
-
+  
     function shortcutsService() {
       const shortcuts = service('shortcuts');
       return shortcuts && typeof shortcuts.edit === 'function' ? shortcuts : null;
     }
-
+  
     /** Effective binding of one slot command, or null when the service is absent. */
     function slotShortcut(slot) {
       const shortcuts = shortcutsService();
@@ -6075,7 +6516,7 @@ window.__ModuleLoader__.load({
         modified: Boolean(row.modified),
       };
     }
-
+  
     /** Re-render the settings page when the shortcut catalog changes. */
     function subscribeShortcuts(listener) {
       const shortcuts = shortcutsService();
@@ -6086,7 +6527,7 @@ window.__ModuleLoader__.load({
         return () => {};
       }
     }
-
+  
     /**
      * The built-in "follow the slot number" chord for the current runtime, or
      * null when the browser runtime cannot deliver a digit chord.
@@ -6103,19 +6544,19 @@ window.__ModuleLoader__.load({
       }
       return { code, modifiers: ['alt', 'shift'] };
     }
-
+  
     /** Opt one slot into its slot-number chord (an explicit override). */
     async function followSlotShortcut(slot) {
       const binding = slotChord(slot);
       if (binding === null) return { status: 'unavailable' };
       return setSlotShortcut(slot, binding);
     }
-
+  
     /** Validate a candidate physical binding through the host (issues/conflicts). */
     function describeShortcut(binding, commandId) {
       return describeShortcutEdit(shortcutsService(), binding, commandId);
     }
-
+  
     async function editSlotShortcut(edit) {
       const shortcuts = shortcutsService();
       if (!shortcuts || typeof shortcuts.edit !== 'function') return { status: 'unavailable' };
@@ -6132,22 +6573,22 @@ window.__ModuleLoader__.load({
         return { status: 'write-failed', error: String(error) };
       }
     }
-
+  
     /** Assign a custom binding for one slot command. */
     function setSlotShortcut(slot, binding) {
       return editSlotShortcut({ type: 'set', id: presetCommandId(slot), binding });
     }
-
+  
     /** Explicitly unbind one slot command (the override stores null). */
     function clearSlotShortcut(slot) {
       return editSlotShortcut({ type: 'set', id: presetCommandId(slot), binding: null });
     }
-
+  
     /** Drop the override so the registered default applies again. */
     function resetSlotShortcut(slot) {
       return editSlotShortcut({ type: 'reset', id: presetCommandId(slot) });
     }
-
+  
     /** Suppress host shortcut dispatch while the recorder owns the keyboard. */
     function beginShortcutRecording() {
       const shortcuts = shortcutsService();
@@ -6159,7 +6600,7 @@ window.__ModuleLoader__.load({
         /* web builds and older hosts keep recording local-only */
       }
     }
-
+  
     function endShortcutRecording() {
       const shortcuts = shortcutsService();
       if (!shortcuts || typeof shortcuts.recording !== 'function') return;
@@ -6170,7 +6611,7 @@ window.__ModuleLoader__.load({
         /* ignore */
       }
     }
-
+  
     function dispose() {
       if (toastTimer !== null) {
         clearTimeout(toastTimer);
@@ -6182,7 +6623,7 @@ window.__ModuleLoader__.load({
       activeSession = null;
       toast = null;
     }
-
+  
     return {
       getSnapshot,
       getToast,
@@ -6247,7 +6688,7 @@ window.__ModuleLoader__.load({
    * the shortcut configuration unreadable and disables EVERY configurable
    * shortcut - so slots are named "slot1".."slot9".
    */
-
+  
   /** Physical default for one command: Alt+Shift+<code> on both desktop systems. */
   function presetDefaultBinding(code) {
     return {
@@ -6255,7 +6696,7 @@ window.__ModuleLoader__.load({
       'desktop:macos': { code, modifiers: MP_MODIFIERS.slice() },
     };
   }
-
+  
   /**
    * The model menu is opened by activating DSH's own composer trigger, so its
    * state and keyboard handling stay native. The renderer guarantees a stable
@@ -6263,7 +6704,7 @@ window.__ModuleLoader__.load({
    * the menu button inside the `conversation.input.model` slot.
    */
   const PRESET_MENU_SELECTOR = '[data-dsh-nav-history="model-presets-menu"]';
-
+  
   /** The visible model-menu section while it is open, or null when it is not mounted. */
   function presetMenuSection(doc) {
     if (doc === null || typeof doc.querySelector !== 'function') return null;
@@ -6273,7 +6714,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   /**
    * Highlight the row the menu opens on: the current preset when the active model
    * matches one, else the first saved preset. An empty list leaves the native
@@ -6310,7 +6751,7 @@ window.__ModuleLoader__.load({
       return false;
     }
   }
-
+  
   /** Retry the initial row focus until the portaled section has mounted. */
   function scheduleFocusPresetRow(doc) {
     const attempt = (remaining) => {
@@ -6322,17 +6763,17 @@ window.__ModuleLoader__.load({
     };
     attempt(4);
   }
-
+  
   /** Capture the portaled menu's owner before the host unmounts it. */
   function presetMenuSession(section, controller) {
     return section?.getAttribute?.('data-preset-session') || controller.currentSessionId?.();
   }
-
+  
   function focusAfterPresetMenuCloses(controller, sessionId) {
     if (!sessionId) return;
     setTimeout(() => { controller.focusComposer?.(sessionId); }, 0);
   }
-
+  
   /** Click the visible native model trigger, then park the keyboard on the active preset. */
   function openModelMenu(controller, t) {
     const doc = typeof document === 'undefined' ? null : document;
@@ -6366,7 +6807,7 @@ window.__ModuleLoader__.load({
     }
     scheduleFocusPresetRow(doc);
   }
-
+  
   /** The first visible trigger of the active composer, or null when there is none. */
   function findModelTrigger(doc, sessionId) {
     if (!doc || sessionId === null || typeof doc.querySelectorAll !== 'function') return null;
@@ -6380,7 +6821,7 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /** Desktop Alt+M; the Web runtime needs a primary-modifier chord. */
   function presetModelMenuBinding() {
     return {
@@ -6390,7 +6831,7 @@ window.__ModuleLoader__.load({
       'web:macos': { code: 'KeyM', modifiers: ['primary', 'shift'] },
     };
   }
-
+  
   /** Digits activate visible preset rows. The native menu closes on Escape before focus returns. */
   function installMenuKeys(controller, preferences) {
     const doc = typeof document === 'undefined' ? null : document;
@@ -6422,7 +6863,7 @@ window.__ModuleLoader__.load({
       }
     };
   }
-
+  
   /** Occupied slots of one controller snapshot, ascending; empty when unreadable. */
   function occupiedSlots(snapshot) {
     if (!snapshot || typeof snapshot !== 'object' || !snapshot.slots || typeof snapshot.slots !== 'object') {
@@ -6430,13 +6871,13 @@ window.__ModuleLoader__.load({
     }
     return orderedPresetSlots(snapshot);
   }
-
+  
   /** Register the preset commands for the slots that currently exist. */
   function registerPresetShortcuts(shortcuts, controller, t, preferences) {
     if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
     const disposers = [];
     const slotDisposers = new Map();
-
+  
     const add = (id, label, aliases, defaults, run) => {
       try {
         disposers.push(registerPluginShortcut(shortcuts, {
@@ -6452,7 +6893,7 @@ window.__ModuleLoader__.load({
         console.warn(`[nav-history] preset shortcut ${id} registration failed:`, error);
       }
     };
-
+  
     const runSlot = async (slot) => {
       const sessionId = controller.currentSessionId?.();
       try {
@@ -6468,7 +6909,7 @@ window.__ModuleLoader__.load({
         task.catch((error) => console.warn('[nav-history] effort switch failed:', error));
       }
     };
-
+  
     const registerSlot = (slot) => {
       if (slotDisposers.has(slot)) return;
       try {
@@ -6489,7 +6930,7 @@ window.__ModuleLoader__.load({
         console.warn(`[nav-history] preset shortcut ${presetCommandId(slot)} registration failed:`, error);
       }
     };
-
+  
     const unregisterSlot = (slot) => {
       const dispose = slotDisposers.get(slot);
       if (dispose === undefined) return;
@@ -6500,7 +6941,7 @@ window.__ModuleLoader__.load({
         /* ignore */
       }
     };
-
+  
     /** Keep the command set equal to the occupied slots of the controller. */
     const sync = () => {
       let snapshot = null;
@@ -6515,7 +6956,7 @@ window.__ModuleLoader__.load({
       }
       for (const slot of wanted) registerSlot(slot);
     };
-
+  
     add(
       MP_EFFORT_UP_ID,
       () => `${LABEL_PREFIX}${t('shortcut.effortUp')}`,
@@ -6523,7 +6964,7 @@ window.__ModuleLoader__.load({
       presetDefaultBinding('ArrowDown'),
       () => runEffort(1),
     );
-
+  
     add(
       MP_EFFORT_DOWN_ID,
       () => `${LABEL_PREFIX}${t('shortcut.effortDown')}`,
@@ -6531,7 +6972,7 @@ window.__ModuleLoader__.load({
       presetDefaultBinding('ArrowUp'),
       () => runEffort(-1),
     );
-
+  
     add(
       MP_MODEL_MENU_ID,
       () => `${LABEL_PREFIX}${t('shortcut.modelMenu')}`,
@@ -6539,7 +6980,7 @@ window.__ModuleLoader__.load({
       presetModelMenuBinding(),
       () => openModelMenu(controller, t),
     );
-
+  
     /* One-time copy of overrides saved under the pre-tool-prefix ids of the
        always-present effort commands. Slots are only registered once they exist,
        so their development-only legacy ids are left alone: a freshly created
@@ -6548,15 +6989,15 @@ window.__ModuleLoader__.load({
       [MP_LEGACY_EFFORT_UP_ID, MP_EFFORT_UP_ID],
       [MP_LEGACY_EFFORT_DOWN_ID, MP_EFFORT_DOWN_ID],
     ]));
-
+  
     disposers.push(installMenuKeys(controller, preferences));
-
+  
     sync();
-
+  
     if (typeof controller.subscribe === 'function') {
       disposers.push(controller.subscribe(sync));
     }
-
+  
     return () => {
       for (const slot of Array.from(slotDisposers.keys())) unregisterSlot(slot);
       for (const dispose of disposers) {
@@ -6593,7 +7034,7 @@ window.__ModuleLoader__.load({
     }
     return text;
   }
-
+  
   /** Accessible switch built from a button so no UI primitive is imported. */
   function createPresetSwitch(React) {
     const h = React.createElement;
@@ -6612,12 +7053,12 @@ window.__ModuleLoader__.load({
       }, h('span', { className: 'dmp-knob', 'aria-hidden': 'true' }));
     };
   }
-
+  
   /** The "常用配置" block appended to the composer's model menu. */
   function createPresetMenuSection(React, controller, t, shortcuts) {
     const h = React.createElement;
     const PresetSwitch = createPresetSwitch(React);
-
+  
     return function ModelPresetsMenu(props) {
       const tr = props && typeof props.t === 'function' ? props.t : t;
       const sessionId = props && props.sessionId;
@@ -6625,7 +7066,7 @@ window.__ModuleLoader__.load({
       const sectionRef = React.useRef(null);
       const [, bump] = React.useState(0);
       const [catalog, setCatalog] = React.useState(store ? store.getSnapshot() : null);
-
+  
       React.useEffect(() => {
         const offController = controller.subscribe(() => bump((value) => value + 1));
         let offStore = null;
@@ -6638,7 +7079,7 @@ window.__ModuleLoader__.load({
           if (typeof offStore === 'function') offStore();
         };
       }, [store]);
-
+  
       const state = controller.getSnapshot();
       const slots = orderedPresetSlots(state);
       const groups = catalog && Array.isArray(catalog.groups) ? catalog.groups : [];
@@ -6648,7 +7089,7 @@ window.__ModuleLoader__.load({
       const locked = Boolean(props && props.locked);
       const availableSlots = locked ? 0 : slots.length;
       useFixedPageKeys(React, shortcuts, 'preset-menu', availableSlots, tr, sectionRef);
-
+  
       const pick = (slot) => {
         try {
           if (props && typeof props.dismiss === 'function') props.dismiss();
@@ -6671,7 +7112,7 @@ window.__ModuleLoader__.load({
           restoreFocus();
         }
       };
-
+  
       const rows = slots.map((slot) => {
         const preset = state.slots[String(slot)];
         const model = findModel(groups, preset.provider, preset.model);
@@ -6699,7 +7140,7 @@ window.__ModuleLoader__.load({
           active ? h('span', { key: 'check', className: 'dmp-check', 'aria-hidden': 'true' }, '✓') : null,
         ]);
       });
-
+  
       const saveRow = activeSlot !== null
         ? h('div', { key: 'saved', className: 'dmp-row dmp-row-static' }, [
           h('span', { key: 'text', className: 'dmp-name' }, mpWithVars(tr, 'presets.savedAs', { slot: slotBadge(activeSlot) })),
@@ -6715,7 +7156,7 @@ window.__ModuleLoader__.load({
           h('span', { key: 'plus', className: 'dmp-plus', 'aria-hidden': 'true' }, '＋'),
           h('span', { key: 'text', className: 'dmp-name' }, tr('presets.save')),
         ]);
-
+  
       const switchRow = h('div', { key: 'remember', className: 'dmp-row dmp-row-switch' }, [
         h('span', { key: 'label', className: 'dmp-name' }, tr('presets.remember')),
         h(PresetSwitch, {
@@ -6725,7 +7166,7 @@ window.__ModuleLoader__.load({
           onChange: (value) => controller.setRemember(value),
         }),
       ]);
-
+  
       return h('div', {
         ref: sectionRef,
         className: 'dmp-section',
@@ -6743,12 +7184,12 @@ window.__ModuleLoader__.load({
       ]);
     };
   }
-
+  
   /** The embedded settings block inside nav-history's plugin-detail card. */
   function createPresetSettingsBlock(React, controller, t) {
     const h = React.createElement;
     const SettingsSwitch = createSettingsSwitch(React);
-
+  
     return function ModelPresetsCard(props) {
       const tr = props && typeof props.t === 'function' ? props.t : t;
       const [, bump] = React.useState(0);
@@ -6774,9 +7215,9 @@ window.__ModuleLoader__.load({
       const sessionId = controller.currentSessionId();
       const catalogStore = sessionId ? controller.directoryStore(sessionId) : null;
       const catalog = catalogStore ? catalogStore.getSnapshot() : null;
-
+  
       React.useEffect(() => controller.subscribe(() => bump((value) => value + 1)), []);
-
+  
       /* The add-slot picker reads the same live catalog the composer uses. */
       React.useEffect(() => {
         if (!catalogStore || typeof catalogStore.subscribe !== 'function') return undefined;
@@ -6785,13 +7226,13 @@ window.__ModuleLoader__.load({
         if (catalogStore.getSnapshot() !== catalog) refresh();
         return off;
       }, [catalogStore]);
-
+  
       React.useEffect(() => {
         if (!confirming) return undefined;
         const timer = setTimeout(() => setConfirming(false), 4000);
         return () => clearTimeout(timer);
       }, [confirming]);
-
+  
       const state = controller.getSnapshot();
       const slots = orderedPresetSlots(state);
       React.useEffect(() => {
@@ -6801,7 +7242,7 @@ window.__ModuleLoader__.load({
           gripRefs.current[slot]?.focus();
         }
       }, [state.slots]);
-
+  
       /* Add-slot picker data: provider-grouped models plus the picked model's
        * declared reasoning levels, so the slot can be created without switching
        * the session's current model first. */
@@ -6823,7 +7264,7 @@ window.__ModuleLoader__.load({
       const pickedLevels = effortLevels(pickedModel);
       const pickedEffort = pickedLevels.some((level) => level.id === addEffort) ? addEffort : '';
       const slotsFull = slots.length >= 9;
-
+  
       const openAdd = () => {
         controller.loadCatalog();
         setAddRoute('');
@@ -6850,14 +7291,14 @@ window.__ModuleLoader__.load({
           setPickerQuery('');
         }
       };
-
+  
       /* Searchable model picker: a text field filters provider / model id /
        * display name, ↑/↓ walk the matches and Enter picks one. */
       const pickerRows = pickerQuery ? filterCatalog(groups, pickerQuery) : catalogRows;
       const pickerFlat = pickerOpen ? pickerRows.flatMap(({ group, models }) => models.map((model) => ({ group, model }))) : [];
       const activeIndex = Math.min(Math.max(0, pickerActive), pickerFlat.length - 1);
       const optionId = (index) => `${pickerListId}-option-${index}`;
-
+  
       React.useEffect(() => {
         const list = pickerListRef.current;
         const option = activeOptionRef.current;
@@ -6868,7 +7309,7 @@ window.__ModuleLoader__.load({
         if (bounds.top < top) list.scrollTop += bounds.top - top;
         else if (bounds.bottom > bottom) list.scrollTop += bounds.bottom - bottom;
       }, [pickerOpen, pickerQuery, activeIndex, catalog]);
-
+  
       const closePicker = () => {
         setPickerOpen(false);
         setPickerQuery('');
@@ -6898,7 +7339,7 @@ window.__ModuleLoader__.load({
           chooseModel(group, model);
         }
       };
-
+  
       /* Drag reordering: a small grip starts the drag, the row is the drop target,
        * and dropping exchanges the two slots. */
       const dragHandlers = (slot) => ({
@@ -6929,7 +7370,7 @@ window.__ModuleLoader__.load({
           controller.moveSlotTo(from, slot);
         },
       });
-
+  
       const reorderWithKeys = (event, slot, index) => {
         if (event.defaultPrevented || event.isComposing || event.nativeEvent?.isComposing) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -6941,7 +7382,7 @@ window.__ModuleLoader__.load({
         focusSlotAfterMove.current = next;
         if (!controller.moveSlotTo(slot, next)) focusSlotAfterMove.current = null;
       };
-
+  
       const items = slots.map((slot, index) => {
         const preset = state.slots[String(slot)];
         const model = findModel(groups, preset.provider, preset.model);
@@ -6992,7 +7433,7 @@ window.__ModuleLoader__.load({
           }, tr('config.delete')),
         ]);
       });
-
+  
       const renderModelPicker = () => {
         if (!pickerOpen) {
           const label = pickedModel ? (pickedModel.name || pickedModel.id) : tr('config.selectModel');
@@ -7006,7 +7447,7 @@ window.__ModuleLoader__.load({
             onClick: openPicker,
           }, h('span', null, label));
         }
-
+  
         let optionIndex = 0;
         const results = pickerRows.map(({ group, models }) => h('div', {
           key: group.id,
@@ -7071,7 +7512,7 @@ window.__ModuleLoader__.load({
           results.length === 0 ? h('p', { key: 'empty', className: 'dnt-hint', role: 'status' }, tr('config.noModelMatch')) : null,
         ]);
       };
-
+  
       const canUseCurrent = Boolean(adding && !hasCatalog && sessionId && currentRoute && !controller.isSubagent?.(sessionId));
       let catalogHint = 'config.noModels';
       if (!sessionId) catalogHint = 'config.addNoSession';
@@ -7111,7 +7552,7 @@ window.__ModuleLoader__.load({
           }, tr('config.addCancel')),
         ]),
       ]) : null;
-
+  
       const slotActions = h('div', { key: 'slotActions', className: 'dnt-actions dmp-slot-actions' }, [
         adding ? h('h5', { key: 'title', className: 'dmp-add-title' }, tr('config.addSlot')) : h('button', {
           key: 'open',
@@ -7135,7 +7576,7 @@ window.__ModuleLoader__.load({
           },
         }, tr(confirming ? 'config.clearConfirm' : 'config.clear')) : null,
       ]);
-
+  
       const slotDescription = slots.length === 0
         ? tr(shortcutsDisabled ? 'config.noneLocal' : 'config.none')
         : (shortcutsDisabled ? null : tr('config.slotHint'));
@@ -7171,7 +7612,7 @@ window.__ModuleLoader__.load({
       ]);
     };
   }
-
+  
   /** Short-lived confirmation, rendered in the frame-wide click-through layer. */
   function createPresetToast(React, controller) {
     const h = React.createElement;
@@ -7199,7 +7640,7 @@ window.__ModuleLoader__.load({
   const SM_MAX_MARKS = 200;
   const SM_PAGE_SIZE = 10;
   const SM_PAGE_KEYS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
-
+  
   const SM_TOGGLE_ID = 'nav-history.marks.toggle';
   const SM_ATTENTION_ID = 'nav-history.marks.attention';
   const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID];
@@ -7226,7 +7667,7 @@ window.__ModuleLoader__.load({
       anchor: 'bottom',
     };
   }
-
+  
   function normalizeMarkState(raw) {
     if (!raw || typeof raw !== 'object') return markEmptyState();
     const source = Array.isArray(raw.ids) ? raw.ids : [];
@@ -7251,32 +7692,32 @@ window.__ModuleLoader__.load({
       anchor: raw.anchor === 'top' ? 'top' : 'bottom',
     };
   }
-
+  
   function hasMark(state, sessionId) {
     return Boolean(state && Array.isArray(state.ids) && state.ids.includes(String(sessionId)));
   }
-
+  
   function addMark(state, sessionId) {
     const id = String(sessionId);
     if (hasMark(state, id)) return state;
     if (state.ids.length >= SM_MAX_MARKS) return state;
     return { ...state, ids: [...state.ids, id] };
   }
-
+  
   function removeMark(state, sessionId) {
     const id = String(sessionId);
     if (!hasMark(state, id)) return state;
     return { ...state, ids: state.ids.filter((entry) => entry !== id) };
   }
-
+  
   function toggleMark(state, sessionId) {
     return hasMark(state, sessionId) ? removeMark(state, sessionId) : addMark(state, sessionId);
   }
-
+  
   function clearMarks(state) {
     return state.ids.length === 0 ? state : { ...state, ids: [] };
   }
-
+  
   /**
    * Mark ids in the host session-list order, then unlisted marks in mark order.
    * Empty or malformed lists simply fall back to the mark order.
@@ -7296,7 +7737,7 @@ window.__ModuleLoader__.load({
     inList.sort((left, right) => position.get(left) - position.get(right));
     return [...inList, ...missing];
   }
-
+  
   /**
    * The next id in a wrap-around cycle. When the current session is not marked,
    * forward starts at the first mark and backward at the last.
@@ -7310,7 +7751,7 @@ window.__ModuleLoader__.load({
     const offset = forward ? 1 : -1;
     return ids[(index + offset + ids.length) % ids.length];
   }
-
+  
   /**
    * Zero-based row offset within the selected page for a one-key shortcut:
    * 1–9 map to rows 1–9 (0–8) and 0 maps to row 10 (9).
@@ -7319,26 +7760,26 @@ window.__ModuleLoader__.load({
     if (typeof key !== 'string' || !/^[0-9]$/u.test(key)) return null;
     return key === '0' ? 9 : Number(key) - 1;
   }
-
+  
   /** Display badge label for a 0-based row offset inside one page (1–9, then 0). */
   function pickerKeyForOffset(offset) {
     if (!Number.isInteger(offset) || offset < 0 || offset >= SM_PAGE_SIZE) return '';
     return offset === 9 ? '0' : String(offset + 1);
   }
-
+  
   /** Page shortcut letter (Q, W, E, R...) for a 0-based page index, or '' beyond the key row. */
   function pickerPageKey(page) {
     if (!Number.isInteger(page) || page < 0 || page >= SM_PAGE_KEYS.length) return '';
     return SM_PAGE_KEYS[page];
   }
-
+  
   /** Zero-based page index for a page shortcut key (q..p), or null for other keys. */
   function pickerPageIndexForKey(key) {
     if (typeof key !== 'string' || key.length !== 1) return null;
     const index = SM_PAGE_KEYS.indexOf(key.toUpperCase());
     return index >= 0 ? index : null;
   }
-
+  
   /** Concise page-key range text for the footer hint, e.g. "Q/W" or "Q–R". */
   function pickerPageKeyRange(totalPages) {
     const count = Math.max(0, Math.floor(Number(totalPages) || 0));
@@ -7347,20 +7788,20 @@ window.__ModuleLoader__.load({
     const last = SM_PAGE_KEYS[Math.min(count, SM_PAGE_KEYS.length) - 1];
     return `${SM_PAGE_KEYS[0]}–${last}`;
   }
-
+  
   /** Total page count for `total` items at `pageSize` rows per page. */
   function pickerPageCount(total, pageSize = SM_PAGE_SIZE) {
     const count = Math.max(0, Math.floor(Number(total) || 0));
     const size = Math.max(1, Math.floor(Number(pageSize) || SM_PAGE_SIZE));
     return count === 0 ? 0 : Math.ceil(count / size);
   }
-
+  
   /** Zero-based page holding `index`. */
   function pickerPageOf(index, pageSize = SM_PAGE_SIZE) {
     const size = Math.max(1, Math.floor(Number(pageSize) || SM_PAGE_SIZE));
     return Math.floor(Math.max(0, Math.floor(Number(index) || 0)) / size);
   }
-
+  
   /** Inclusive start and exclusive end indices for `page`. */
   function pickerPageBounds(total, page, pageSize = SM_PAGE_SIZE) {
     const count = Math.max(0, Math.floor(Number(total) || 0));
@@ -7369,7 +7810,7 @@ window.__ModuleLoader__.load({
     const clampedStart = Math.min(start, count);
     return { start: clampedStart, end: Math.min(clampedStart + size, count) };
   }
-
+  
   /** Move selection horizontally to the next/previous page, keeping the row offset when possible. */
   function movePickerPageIndex(total, currentIndex, delta, pageSize = SM_PAGE_SIZE) {
     const count = Math.max(0, Math.floor(Number(total) || 0));
@@ -7384,7 +7825,7 @@ window.__ModuleLoader__.load({
     const { start, end } = pickerPageBounds(count, nextPage, size);
     return start + Math.min(rowInPage, Math.max(0, end - start - 1));
   }
-
+  
   /** Jump selection directly to `targetPage`, keeping the row offset when possible. */
   function selectPickerPageIndex(total, currentIndex, targetPage, pageSize = SM_PAGE_SIZE) {
     const count = Math.max(0, Math.floor(Number(total) || 0));
@@ -7397,7 +7838,7 @@ window.__ModuleLoader__.load({
     const { start, end } = pickerPageBounds(count, clampedPage, size);
     return start + Math.min(rowInPage, Math.max(0, end - start - 1));
   }
-
+  
   /**
    * Sticky visible-page window start: keeps the current window still while the
    * active page stays inside it, and slides only when the active page leaves.
@@ -7427,7 +7868,7 @@ window.__ModuleLoader__.load({
       return markEmptyState();
     }
   }
-
+  
   function saveMarkState(state) {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -7449,8 +7890,23 @@ window.__ModuleLoader__.load({
   /** Session-marks copy. Toolset list copy lives in toolset/locales.js. */
   const marksZh = {
     'shortcut.toggle': '会话标记：标记 / 取消标记当前会话',
-    'shortcut.attention': '关注：打开详情列表',
-
+    'shortcut.attention': '浏览历史：打开完整浏览历史',
+  
+    'history.title': '浏览历史',
+    'history.current': '当前',
+    'history.empty': '还没有浏览记录',
+    'history.emptyLabel': '未命名页面',
+    'barMode.toHistory': '底栏切换到浏览历史',
+    'barMode.toPinned': '底栏切换到标记会话',
+    'pin.empty': '标记会话后显示在这里',
+    'pin.unmark': '取消标记',
+    'pin.more': '更多',
+    'pin.moreTitle': '更多标记会话（{count}）',
+    'pin.status.waiting': '等待你处理',
+    'pin.status.running': '正在运行',
+    'pin.status.failed': '执行失败，尚未查看',
+    'pin.status.completed': '已完成，尚未查看',
+  
     'attn.title': '关注会话',
     'attn.summary': '关注会话：已标记 {marked}，已完成 {completed}，待处理 {pending}，进行中 {running}',
     'attn.summaryHidden': '关注会话：当前筛选已隐藏 {hidden} 个会话',
@@ -7458,7 +7914,7 @@ window.__ModuleLoader__.load({
     'attn.marked': '已标记（{count}）',
     'attn.empty': '没有符合当前筛选的会话',
     'attn.open': '打开会话',
-
+  
     'picker.title': '关注会话',
     'picker.hint': '↑↓ 选择 · Enter 或 1–9 打开 · S 切换标记 · Esc 关闭',
     'picker.hintTen': '↑↓ 选择 · Enter 或 1–9,0 打开 · S 切换标记 · Esc 关闭',
@@ -7478,7 +7934,7 @@ window.__ModuleLoader__.load({
     'picker.pagePrev': '上一页',
     'picker.pageNext': '下一页',
     'picker.unresolved': '会话暂不可用',
-
+  
     'filter.markedToggle': '包含已标记的会话',
     'filter.running': '包含进行中的会话',
     'filter.completed': '包含已完成的会话',
@@ -7493,23 +7949,23 @@ window.__ModuleLoader__.load({
     'filter.sidebarLocateShort': '定位',
     'filter.sidebarLocateFooter': '点击开关：悬停会话时展开工作区并定位，移出后未打开会恢复',
     'filter.sidebarLocateKeyFooter': 'Enter 开关侧栏联动定位 · Esc 关闭',
-
+  
     'menu.mark': '标记会话',
     'menu.unmark': '取消标记',
     'row.mark': '标记会话',
     'row.unmark': '取消标记会话',
     'row.marked': '已标记会话',
-
+  
     'config.general': '常规',
     'config.showRowButton': '悬停时显示标记按钮',
     'config.showRowButtonHint': '鼠标移到侧栏会话时，行尾会显示旗帜。也可以从会话右键菜单标记。',
-    'config.anchor': '关注列表按钮位置',
+    'config.anchor': '浏览历史按钮位置',
     'config.anchorTop': '左上角',
     'config.anchorBottom': '左下角',
-    'config.anchorHint': '列表从左上角向下展开，或从左下角向上展开。',
+    'config.anchorHint': '浏览历史从左上角向下展开，或从左下角向上展开。',
     'config.shortcuts': '快捷键',
-    'config.shortcutHint': '以下两个全局快捷键可标记当前会话或打开关注列表。',
-
+    'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；另一个全局快捷键打开完整浏览历史。',
+  
     'toast.none': '还没有标记的会话',
     'toast.noAttention': '没有待关注的会话',
     'toast.noCurrent': '没有打开的会话',
@@ -7518,11 +7974,26 @@ window.__ModuleLoader__.load({
     'toast.missing': '该会话已不存在，可能已被删除',
     'toast.openFailed': '无法打开该会话',
   };
-
+  
   const marksEn = {
     'shortcut.toggle': 'Session marks: mark / unmark the current session',
-    'shortcut.attention': 'Attention: open the details list',
-
+    'shortcut.attention': 'Browse history: open the full history list',
+  
+    'history.title': 'Browse history',
+    'history.current': 'Current',
+    'history.empty': 'No browsing history yet',
+    'history.emptyLabel': 'Untitled page',
+    'barMode.toHistory': 'Show browse history in the bottom bar',
+    'barMode.toPinned': 'Show marked conversations in the bottom bar',
+    'pin.empty': 'Marked conversations appear here',
+    'pin.unmark': 'Unmark',
+    'pin.more': 'More',
+    'pin.moreTitle': 'More marked conversations ({count})',
+    'pin.status.waiting': 'Waiting for you',
+    'pin.status.running': 'Running',
+    'pin.status.failed': 'Failed, not yet viewed',
+    'pin.status.completed': 'Completed, not yet viewed',
+  
     'attn.title': 'Sessions needing attention',
     'attn.summary': 'Attention: {marked} marked, {completed} completed, {pending} waiting, {running} running',
     'attn.summaryHidden': 'Attention: {hidden} sessions hidden by filters',
@@ -7530,7 +8001,7 @@ window.__ModuleLoader__.load({
     'attn.marked': 'Marked ({count})',
     'attn.empty': 'No sessions match these filters',
     'attn.open': 'Open session',
-
+  
     'picker.title': 'Attention',
     'picker.hint': '↑↓ select · Enter or 1–9 open · S toggle mark · Esc close',
     'picker.hintTen': '↑↓ select · Enter or 1–9,0 open · S toggle mark · Esc close',
@@ -7550,7 +8021,7 @@ window.__ModuleLoader__.load({
     'picker.pagePrev': 'Previous page',
     'picker.pageNext': 'Next page',
     'picker.unresolved': 'Session unavailable',
-
+  
     'filter.markedToggle': 'Include marked sessions',
     'filter.running': 'Include running sessions',
     'filter.completed': 'Include completed sessions',
@@ -7565,23 +8036,23 @@ window.__ModuleLoader__.load({
     'filter.sidebarLocateShort': 'Locate',
     'filter.sidebarLocateFooter': 'Click to toggle: expand and locate while hovering, restore if the session is not opened',
     'filter.sidebarLocateKeyFooter': 'Enter toggle sidebar locate · Esc close',
-
+  
     'menu.mark': 'Mark session',
     'menu.unmark': 'Unmark session',
     'row.mark': 'Mark session',
     'row.unmark': 'Unmark session',
     'row.marked': 'Marked session',
-
+  
     'config.general': 'General',
     'config.showRowButton': 'Show the mark button on hover',
     'config.showRowButtonHint': 'Show a flag when the pointer is over a sidebar session. You can also mark a session from its context menu.',
-    'config.anchor': 'Attention list button position',
+    'config.anchor': 'History button position',
     'config.anchorTop': 'Top left',
     'config.anchorBottom': 'Bottom left',
-    'config.anchorHint': 'The list opens down from the top left or up from the bottom left.',
+    'config.anchorHint': 'Browse history opens down from the top left or up from the bottom left.',
     'config.shortcuts': 'Shortcuts',
-    'config.shortcutHint': 'These global shortcuts mark the current session or open the attention list.',
-
+    'config.shortcutHint': 'Press once to mark the current session and again to unmark it. The other global shortcut opens the full browse history.',
+  
     'toast.none': 'No marked sessions yet',
     'toast.noAttention': 'Nothing needs attention right now',
     'toast.noCurrent': 'No session is open',
@@ -7751,6 +8222,9 @@ window.__ModuleLoader__.load({
     }
     .smk-state-dot[data-state='warning'] {
       color: var(--dsw-alias-state-warn-primary, #f59e0b);
+    }
+    .smk-state-dot[data-state='error'] {
+      color: var(--dsw-alias-state-error-primary, #ef4444);
     }
     .smk-attn-panel {
       /* DSH ships no global box-sizing reset; keep the declared width the outer
@@ -8169,6 +8643,112 @@ window.__ModuleLoader__.load({
     .smk-attn[data-anchor='bottom'] .smk-picker-head {
       border-top: 1px solid var(--dsw-alias-border-l1);
     }
+    /* Full browse history: one scrollable list in the flag dock. */
+    .dnh-hist-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dnh-mode-toggle {
+      transition: color 120ms ease, opacity 120ms ease;
+    }
+    .dnh-mode-toggle[data-bar-mode='history'] {
+      opacity: 1;
+      color: var(--dsw-alias-brand-primary);
+    }
+    .dnh-hist-dock .dnh-hist-toggle {
+      color: var(--dsw-alias-label-secondary);
+    }
+    .dnh-hist-panel {
+      width: min(360px, 88vw);
+      max-height: min(480px, 72vh);
+    }
+    .dnh-hist-head {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--dsw-alias-border-l1);
+    }
+    .dnh-hist-title {
+      color: var(--dsw-alias-label-primary);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .dnh-hist-count {
+      flex: none;
+      color: var(--dsw-alias-label-tertiary);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+    .dnh-hist-list {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      overflow-y: auto;
+      padding: 5px;
+    }
+    .dnh-hist-item {
+      appearance: none;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 32px;
+      padding: 6px 8px;
+      border: 0;
+      border-left: 2px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--dsw-alias-label-secondary);
+      font: inherit;
+      font-size: 12.5px;
+      line-height: 1.25;
+      text-align: left;
+      cursor: pointer;
+    }
+    .dnh-hist-item:hover {
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+      color: var(--dsw-alias-label-primary);
+    }
+    .dnh-hist-item.is-active {
+      border-left-color: var(--dsw-alias-brand-primary);
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+      color: var(--dsw-alias-label-primary);
+      font-weight: 600;
+    }
+    .dnh-hist-item:focus-visible {
+      outline: 2px solid var(--dsw-alias-brand-primary);
+      outline-offset: -2px;
+    }
+    .dnh-hist-kind {
+      flex: none;
+      color: var(--dsw-alias-label-tertiary);
+    }
+    .dnh-hist-kind.is-panel {
+      color: var(--dsw-alias-label-secondary);
+    }
+    .dnh-hist-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dnh-hist-empty {
+      padding: 24px 14px;
+      color: var(--dsw-alias-label-tertiary);
+      font-size: 12px;
+      text-align: center;
+    }
   `;
 
   /**
@@ -8182,6 +8762,16 @@ window.__ModuleLoader__.load({
 
 
   /** Build the marks controller once per plugin instance. */
+  /** The one status a pinned conversation shows in the bottom bar. */
+  function pinStateOf(activity) {
+    if (!activity) return 'idle';
+    if (activity.pending) return 'waiting';
+    if (activity.running || activity.subagents > 0) return 'running';
+    if (activity.completionFailed) return 'failed';
+    if (activity.completionUnread) return 'completed';
+    return 'idle';
+  }
+  
   function createSessionMarks(options) {
     const ctx = options.ctx;
     const t = options.t;
@@ -8192,7 +8782,7 @@ window.__ModuleLoader__.load({
     let toastSeq = 0;
     let stopStatus = null;
     let markPicker = null;
-
+  
     const uiSession = (() => {
       try {
         return ctx && typeof ctx.get === 'function' ? ctx.get('uiSession') : undefined;
@@ -8207,7 +8797,7 @@ window.__ModuleLoader__.load({
         stopStatus = null;
       }
     }
-
+  
     function service(name) {
       try {
         return ctx && typeof ctx.get === 'function' ? ctx.get(name) : undefined;
@@ -8215,7 +8805,7 @@ window.__ModuleLoader__.load({
         return undefined;
       }
     }
-
+  
     function sessionList() {
       const sessions = service('sessions');
       if (!sessions || !sessions.list || typeof sessions.list.getSnapshot !== 'function') return null;
@@ -8225,7 +8815,7 @@ window.__ModuleLoader__.load({
         return null;
       }
     }
-
+  
     /** Registry-global archived sessions; marks stay stored but are not shown. */
     function archivedSessionIds() {
       const workspaces = service('workspaces');
@@ -8240,7 +8830,7 @@ window.__ModuleLoader__.load({
         return new Set();
       }
     }
-
+  
     function currentSessionId() {
       const workspace = service('uiWorkspace');
       if (!workspace || !workspace.selection || typeof workspace.selection.getSnapshot !== 'function') return null;
@@ -8251,7 +8841,7 @@ window.__ModuleLoader__.load({
         return null;
       }
     }
-
+  
     /** Workspace that owns a session, or null when it is ungrouped/unknown. */
     function workspaceIdOf(sessionId) {
       if (typeof sessionId !== 'string' || sessionId === '') return null;
@@ -8269,7 +8859,7 @@ window.__ModuleLoader__.load({
       }
       return null;
     }
-
+  
     function titleOf(sessionId) {
       const summary = summaryOf(sessionId);
       if (!summary) return '';
@@ -8277,12 +8867,12 @@ window.__ModuleLoader__.load({
       if (typeof summary.title === 'string' && summary.title !== '') return summary.title;
       return '';
     }
-
+  
     function summaryOf(sessionId) {
       const list = sessionList();
       return list && list.byId ? list.byId[sessionId] : null;
     }
-
+  
     /**
      * Whether the client session catalog finished its first Host pull. Until that
      * edge, `ids`/`byId` are empty, so an id without a summary means "not loaded
@@ -8292,12 +8882,12 @@ window.__ModuleLoader__.load({
       const list = sessionList();
       return Boolean(list) && list.phase === 'ready';
     }
-
+  
     function cwdOf(sessionId) {
       const summary = summaryOf(sessionId);
       return summary && typeof summary.cwd === 'string' ? summary.cwd : '';
     }
-
+  
     /** Marked sessions in sidebar order, with titles and ids for the UI. */
     function entries() {
       const list = sessionList();
@@ -8313,7 +8903,7 @@ window.__ModuleLoader__.load({
           cwd: cwdOf(sessionId),
         }));
     }
-
+  
     function statusMap() {
       if (!uiSession || !uiSession.sessionStatus || typeof uiSession.sessionStatus.getSnapshot !== 'function') {
         return new Map();
@@ -8324,15 +8914,15 @@ window.__ModuleLoader__.load({
         return new Map();
       }
     }
-
+  
     /** Pending interactions the native workspace row shows as its primary state. */
     const VISIBLE_PENDING_KINDS = new Set(['approval', 'plan-review', 'question']);
-
+  
     function isRunningSession(sessionId, status) {
       if (status && typeof status.running === 'boolean') return status.running;
       return summaryOf(sessionId)?.running === true;
     }
-
+  
     /**
      * Running direct child agents of one session, exactly as the native row
      * counts them: the loaded subagent catalog, each child's live status.
@@ -8348,7 +8938,7 @@ window.__ModuleLoader__.load({
       }
       return count;
     }
-
+  
     /**
      * One session's native row facts. The workspace row marks a session as done
      * only when nothing outranks that: a visible pending interaction, live
@@ -8365,9 +8955,10 @@ window.__ModuleLoader__.load({
         pendingKind,
         pending: pendingKind !== null,
         completionUnread: status?.completionUnread === true,
+        completionFailed: status?.completionFailed === true,
       };
     }
-
+  
     /**
      * Sessions awaiting user action (question, approval, or plan review), in
      * sidebar order. Pending interactions outrank running activity so a blocked
@@ -8394,7 +8985,7 @@ window.__ModuleLoader__.load({
       }
       return result;
     }
-
+  
     /**
      * Sessions whose native workspace row shows the green "done" reminder, in
      * sidebar order. Mirrors the row's precedence so goal / plan sessions that
@@ -8408,7 +8999,7 @@ window.__ModuleLoader__.load({
       return sessionIds
         .filter((sessionId) => {
           const activity = activityOf(sessionId, statuses, list);
-          if (!activity.completionUnread || activity.running || activity.subagents > 0 || activity.pending) return false;
+          if (!activity.completionUnread || activity.completionFailed || activity.running || activity.subagents > 0 || activity.pending) return false;
           const summary = summaryOf(sessionId);
           return !(summary && summary.origin === 'subagent');
         })
@@ -8419,7 +9010,7 @@ window.__ModuleLoader__.load({
           reason: 'completed',
         }));
     }
-
+  
     /**
      * Sessions the native row shows as active right now — the session itself or
      * any of its subagents — excluding sessions blocked on a pending interaction.
@@ -8442,7 +9033,7 @@ window.__ModuleLoader__.load({
           reason: 'running',
         }));
     }
-
+  
     /**
      * Unified attention projection: resolves every active non-archived main
      * session once in workspace order, filters visible items by the three filter
@@ -8470,7 +9061,7 @@ window.__ModuleLoader__.load({
           completedIds.add(sessionId);
         }
       }
-
+  
       const candidates = new Set([...markedIds, ...pendingById.keys(), ...runningIds, ...completedIds]);
       if (candidates.size === 0) {
         return {
@@ -8480,7 +9071,7 @@ window.__ModuleLoader__.load({
           hiddenCount: 0,
         };
       }
-
+  
       const archived = archivedSessionIds();
       const order = workspaceSessionOrder(ctx);
       const allOrdered = [];
@@ -8511,11 +9102,11 @@ window.__ModuleLoader__.load({
       // at the end instead of silently disappearing; only sessions the catalog has
       // already confirmed are excluded above.
       for (const sessionId of candidates) add(sessionId);
-
+  
       const showMarked = state.includeMarked !== false;
       const showRunning = state.includeRunning === true;
       const showCompleted = state.includeCompleted !== false;
-
+  
       const items = [];
       const counts = { marked: 0, pending: 0, completed: 0, running: 0 };
       for (const entry of allOrdered) {
@@ -8528,7 +9119,7 @@ window.__ModuleLoader__.load({
         if (showCompleted && entry.completed) counts.completed += 1;
         if (showRunning && entry.running) counts.running += 1;
       }
-
+  
       return {
         items,
         counts,
@@ -8536,7 +9127,7 @@ window.__ModuleLoader__.load({
         hiddenCount: Math.max(0, allOrdered.length - items.length),
       };
     }
-
+  
     /**
      * Filtered attention entries in workspace browser order. Each session appears
      * once with its live mark / pending / completed / running flags.
@@ -8544,15 +9135,15 @@ window.__ModuleLoader__.load({
     function attentionEntries() {
       return collectAttentionData().items;
     }
-
+  
     function attentionSummary() {
       return collectAttentionData();
     }
-
+  
     function markPickerItems() {
       return attentionEntries();
     }
-
+  
     function getMarkPicker() {
       if (markPicker === null) return null;
       const items = markPickerItems();
@@ -8561,20 +9152,20 @@ window.__ModuleLoader__.load({
       const page = items.length === 0 ? 0 : pickerPageOf(index, SM_PAGE_SIZE);
       return { index, page, pageCount, pageSize: SM_PAGE_SIZE, items };
     }
-
+  
     function currentSessionIndex(items) {
       const currentId = currentSessionId();
       if (!currentId || !Array.isArray(items) || items.length === 0) return -1;
       return items.findIndex((entry) => entry.sessionId === currentId);
     }
-
+  
     function syncPickerToCurrent(fallbackToFirst = true) {
       if (markPicker === null) return;
       const found = currentSessionIndex(markPickerItems());
       if (found >= 0) markPicker = { index: found };
       else if (fallbackToFirst) markPicker = { index: 0 };
     }
-
+  
     /** Open the unified attention detail list, auto-locating the active session when listed. */
     function openMarkPicker() {
       const index = Math.max(0, currentSessionIndex(markPickerItems()));
@@ -8582,13 +9173,13 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     /** Toggle the list from the same shortcut that opens it. */
     function toggleMarkPicker() {
       if (markPicker !== null) return closeMarkPicker();
       return openMarkPicker();
     }
-
+  
     /** Toggle the mark on the currently highlighted attention row, in place. */
     function toggleMarkPickerItem() {
       const picker = getMarkPicker();
@@ -8603,7 +9194,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function moveMarkPicker(delta) {
       const picker = getMarkPicker();
       if (picker === null || picker.items.length === 0) return false;
@@ -8614,7 +9205,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     /** Move the selected column/page left or right, keeping row offset when possible. */
     function moveMarkPickerPage(delta) {
       const picker = getMarkPicker();
@@ -8625,7 +9216,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     /** Select a specific 0-based page directly (e.g. clicking a column header or pager tab). */
     function selectMarkPickerPage(page) {
       const picker = getMarkPicker();
@@ -8636,7 +9227,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     /** Jump directly to the page bound to Q/W/E/R… when multiple pages are shown. */
     function selectMarkPickerPageKey(key) {
       const picker = getMarkPicker();
@@ -8645,7 +9236,7 @@ window.__ModuleLoader__.load({
       if (page === null || page >= picker.pageCount) return false;
       return selectMarkPickerPage(page);
     }
-
+  
     function confirmMarkPicker(index) {
       const picker = getMarkPicker();
       if (picker === null) return false;
@@ -8673,7 +9264,7 @@ window.__ModuleLoader__.load({
       }
       return true;
     }
-
+  
     /** Open the row on the currently selected page whose 1–9 / 0 key was pressed. */
     function confirmMarkPickerNumber(key) {
       const offset = pickerNumberIndex(key);
@@ -8684,14 +9275,40 @@ window.__ModuleLoader__.load({
       if (target >= end) return false;
       return confirmMarkPicker(target);
     }
-
+  
     function closeMarkPicker() {
       if (markPicker === null) return false;
       markPicker = null;
       publish();
       return true;
     }
-
+  
+    /**
+     * Marked conversations in the order they were marked, each with the live
+     * row facts reduced to its bottom-bar state. Unlike `entries()`, which the
+     * sidebar-facing tools keep in workspace order, this list never re-sorts.
+     */
+    function pinnedEntries() {
+      const ready = catalogReady();
+      const statuses = statusMap();
+      const list = sessionList();
+      const archived = archivedSessionIds();
+      const pinned = [];
+      for (const sessionId of state.ids) {
+        if (ready && summaryOf(sessionId) === null) continue;
+        if (archived.has(sessionId)) continue;
+        const activity = activityOf(sessionId, statuses, list);
+        pinned.push({
+          sessionId,
+          title: titleOf(sessionId),
+          cwd: cwdOf(sessionId),
+          status: pinStateOf(activity),
+          pendingKind: activity.pendingKind,
+        });
+      }
+      return pinned;
+    }
+  
     function getSnapshot() {
       return {
         version: 1,
@@ -8703,13 +9320,14 @@ window.__ModuleLoader__.load({
         sidebarLocate: state.sidebarLocate !== false,
         anchor: state.anchor === 'top' ? 'top' : 'bottom',
         entries: entries(),
+        pinnedEntries: pinnedEntries(),
       };
     }
-
+  
     function isMarked(sessionId) {
       return sessionId !== null && sessionId !== undefined && hasMark(state, sessionId);
     }
-
+  
     function publish() {
       for (const listener of Array.from(listeners)) {
         try {
@@ -8719,11 +9337,11 @@ window.__ModuleLoader__.load({
         }
       }
     }
-
+  
     function persist() {
       saveMarkState(state);
     }
-
+  
     function toggle(sessionId) {
       if (typeof sessionId !== 'string' || sessionId === '') return false;
       const marked = !isMarked(sessionId);
@@ -8732,7 +9350,7 @@ window.__ModuleLoader__.load({
       publish();
       return marked;
     }
-
+  
     function clear() {
       const next = clearMarks(state);
       if (next === state) return false;
@@ -8741,7 +9359,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setShowRowButton(value) {
       const enabled = value !== false;
       if (state.showRowButton === enabled) return false;
@@ -8750,7 +9368,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setIncludeMarked(value) {
       const enabled = value !== false;
       if (state.includeMarked === enabled) return false;
@@ -8760,7 +9378,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setIncludeRunning(value) {
       const enabled = value === true;
       if (state.includeRunning === enabled) return false;
@@ -8770,7 +9388,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setIncludeCompleted(value) {
       const enabled = value !== false;
       if (state.includeCompleted === enabled) return false;
@@ -8780,7 +9398,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     /** Enable only one filter pill and turn the others off atomically. */
     function soloFilter(filter) {
       if (filter !== 'marked' && filter !== 'completed' && filter !== 'running') return false;
@@ -8796,7 +9414,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setSidebarLocate(value) {
       const enabled = value !== false;
       if (state.sidebarLocate === enabled) return false;
@@ -8805,7 +9423,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function setAnchor(value) {
       const anchor = value === 'top' ? 'top' : 'bottom';
       if (state.anchor === anchor) return false;
@@ -8814,7 +9432,7 @@ window.__ModuleLoader__.load({
       publish();
       return true;
     }
-
+  
     function open(sessionId) {
       if (typeof sessionId !== 'string' || sessionId === '') return false;
       const workspace = service('uiWorkspace');
@@ -8826,7 +9444,7 @@ window.__ModuleLoader__.load({
         return false;
       }
     }
-
+  
     /** Jump to the next/previous marked session, wrapping at either end. */
     function cycle(delta) {
       const order = entries().map((entry) => entry.sessionId);
@@ -8841,7 +9459,7 @@ window.__ModuleLoader__.load({
       }
       return open(target);
     }
-
+  
     function notify(text) {
       if (typeof text !== 'string' || text === '') return;
       toast = { text, seq: (toastSeq += 1) };
@@ -8853,27 +9471,27 @@ window.__ModuleLoader__.load({
       }, SM_TOAST_MS);
       publish();
     }
-
+  
     function getToast() {
       return toast;
     }
-
+  
     function subscribe(listener) {
       if (typeof listener !== 'function') return () => {};
       listeners.add(listener);
       return () => listeners.delete(listener);
     }
-
+  
     /** Re-read live titles/order after the session list changes. */
     function refresh() {
       publish();
     }
-
+  
     function shortcutsService() {
       const shortcuts = service('shortcuts');
       return shortcuts && typeof shortcuts.edit === 'function' ? shortcuts : null;
     }
-
+  
     function shortcutCatalogRows() {
       const shortcuts = shortcutsService();
       if (!shortcuts || !shortcuts.catalog || typeof shortcuts.catalog.getSnapshot !== 'function') return [];
@@ -8884,7 +9502,7 @@ window.__ModuleLoader__.load({
         return [];
       }
     }
-
+  
     /** Current effective binding of one marks command, with a stable placeholder. */
     function shortcutEntry(id) {
       const row = shortcutCatalogRows().find((item) => item && item.id === id);
@@ -8895,11 +9513,11 @@ window.__ModuleLoader__.load({
         modified: Boolean(row && row.modified),
       };
     }
-
+  
     function shortcutEntries() {
       return SM_SHORTCUT_IDS.map((id) => shortcutEntry(id));
     }
-
+  
     function subscribeShortcuts(listener) {
       const shortcuts = shortcutsService();
       if (!shortcuts || !shortcuts.catalog || typeof shortcuts.catalog.subscribe !== 'function') return () => {};
@@ -8909,11 +9527,11 @@ window.__ModuleLoader__.load({
         return () => {};
       }
     }
-
+  
     function describeShortcut(binding, commandId) {
       return describeShortcutEdit(shortcutsService(), binding, commandId);
     }
-
+  
     async function editShortcut(edit) {
       const shortcuts = shortcutsService();
       if (!shortcuts || typeof shortcuts.edit !== 'function') return { status: 'unavailable' };
@@ -8930,22 +9548,22 @@ window.__ModuleLoader__.load({
         return { status: 'write-failed', error: String(error) };
       }
     }
-
+  
     function setShortcut(id, binding) {
       if (!SM_SHORTCUT_IDS.includes(id)) return Promise.resolve({ status: 'unavailable' });
       return editShortcut({ type: 'set', id, binding });
     }
-
+  
     function clearShortcut(id) {
       return setShortcut(id, null);
     }
-
+  
     /** Drop the override so a command returns to its registered default. */
     function resetShortcut(id) {
       if (!SM_SHORTCUT_IDS.includes(id)) return Promise.resolve({ status: 'unavailable' });
       return editShortcut({ type: 'reset', id });
     }
-
+  
     function beginShortcutRecording() {
       const shortcuts = shortcutsService();
       if (!shortcuts || typeof shortcuts.recording !== 'function') return;
@@ -8956,7 +9574,7 @@ window.__ModuleLoader__.load({
         /* web builds and older hosts keep recording local-only */
       }
     }
-
+  
     function endShortcutRecording() {
       const shortcuts = shortcutsService();
       if (!shortcuts || typeof shortcuts.recording !== 'function') return;
@@ -8967,7 +9585,7 @@ window.__ModuleLoader__.load({
         /* ignore */
       }
     }
-
+  
     function dispose() {
       markPicker = null;
       if (stopStatus !== null) {
@@ -8985,10 +9603,12 @@ window.__ModuleLoader__.load({
       toast = null;
       listeners.clear();
     }
-
+  
     return {
       getSnapshot,
       entries,
+      pinnedEntries,
+      getPinnedEntries: pinnedEntries,
       pendingEntries,
       completedEntries,
       attentionEntries,
@@ -9055,7 +9675,7 @@ window.__ModuleLoader__.load({
       'web:macos': { ...web, modifiers: web.modifiers.slice() },
     };
   }
-
+  
   /** Alt+` (the ~ key, no Shift); Web needs a primary-modifier chord. */
   function attentionBinding() {
     const desktop = { code: 'Backquote', modifiers: ['alt'] };
@@ -9067,11 +9687,11 @@ window.__ModuleLoader__.load({
       'web:macos': { ...web, modifiers: web.modifiers.slice() },
     };
   }
-
-  function registerSessionMarkShortcuts(shortcuts, controller, t, preferences) {
+  
+  function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, historyPanel) {
     if (!shortcuts || typeof shortcuts.register !== 'function') return () => {};
     const disposers = [];
-
+  
     const add = (id, labelKey, aliases, run, defaults = {}) => {
       try {
         disposers.push(registerPluginShortcut(shortcuts, {
@@ -9091,7 +9711,7 @@ window.__ModuleLoader__.load({
         console.warn(`[nav-history] session-mark shortcut ${id} registration failed:`, error);
       }
     };
-
+  
     add(SM_TOGGLE_ID, 'shortcut.toggle', [
       'mark session', 'unmark session', 'session mark', '会话标记', '标记会话', '取消标记',
     ], () => {
@@ -9102,11 +9722,14 @@ window.__ModuleLoader__.load({
       }
       controller.toggle(sessionId);
     }, toggleBinding());
-
+  
     add(SM_ATTENTION_ID, 'shortcut.attention', [
-      'attention', 'next attention', 'next completed session', '关注', '下一个关注', '已完成会话', '待处理会话', '~',
-    ], () => { controller.toggleMarkPicker(); }, attentionBinding());
-
+      'attention', 'history', 'browse history', '浏览历史', '历史记录', '关注', '~',
+    ], () => {
+      if (historyPanel && typeof historyPanel.toggle === 'function') historyPanel.toggle();
+      else controller.toggleMarkPicker();
+    }, attentionBinding());
+  
     return () => {
       for (const dispose of disposers.splice(0)) {
         try {
@@ -9132,7 +9755,7 @@ window.__ModuleLoader__.load({
       ? Boolean(event.metaKey && !event.ctrlKey)
       : Boolean(event.ctrlKey && !event.metaKey);
   }
-
+  
   const SMK_SINGLE_WIDTH = 404;
   const SMK_COL_WIDTH = 296;
   const SMK_COL_MIN_WIDTH = 264;
@@ -9142,7 +9765,7 @@ window.__ModuleLoader__.load({
   const SMK_SIDEBAR_LOCATE_ATTR = 'data-smk-sidebar-locate';
   /** Grace period so the pointer can travel from the attention panel to the sidebar. */
   const SMK_LOCATE_RESTORE_MS = 180;
-
+  
   /** Find a rendered Workspace-browser row by its full `data-row-key` value. */
   function findSidebarRow(doc, key, scanPrefix) {
     if (!doc || typeof key !== 'string' || key === '') return null;
@@ -9170,19 +9793,19 @@ window.__ModuleLoader__.load({
     }
     return null;
   }
-
+  
   /** Locate a rendered session row in DSH's left workspace sidebar by session id. */
   function findSidebarSessionRow(doc, sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return null;
     return findSidebarRow(doc, `session:${sessionId}`, '[data-row-key^="session:"]');
   }
-
+  
   /** Locate the workspace group header that owns a session's rows. */
   function findSidebarWorkspaceHeader(doc, workspaceId) {
     if (typeof workspaceId !== 'string' || workspaceId === '') return null;
     return findSidebarRow(doc, `workspace:${workspaceId}`, '[data-row-key^="workspace:"]');
   }
-
+  
   /** The scrolling sidebar viewport, when the host exposes it. */
   function findSidebarScrollport(doc) {
     if (!doc) return null;
@@ -9201,7 +9824,7 @@ window.__ModuleLoader__.load({
       return null;
     }
   }
-
+  
   /** Reveal a sidebar row only when outside the clear viewport (above the 24px bottom fade). */
   function revealSidebarRow(row) {
     if (!row || typeof row.scrollIntoView !== 'function') return;
@@ -9218,7 +9841,7 @@ window.__ModuleLoader__.load({
     }
     row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-
+  
   /** Remove the temporary sidebar-locate marker from one row and any strays. */
   function clearSidebarLocate(doc, row) {
     try {
@@ -9232,7 +9855,7 @@ window.__ModuleLoader__.load({
       /* ignore */
     }
   }
-
+  
   function smkPendingLabels(t, kind) {
     if (kind === 'approval') {
       return { full: t('picker.pending.approval'), short: t('picker.pendingShort.approval') };
@@ -9245,7 +9868,7 @@ window.__ModuleLoader__.load({
     }
     return { full: t('picker.pending'), short: t('picker.pending') };
   }
-
+  
   /**
    * Box height of one surface with its own inline height lock lifted. The panel
    * pins its box for as long as it stays open, so measuring the pinned box would
@@ -9269,7 +9892,7 @@ window.__ModuleLoader__.load({
     }
     return typeof height === 'number' && height > 0 ? height : 0;
   }
-
+  
   function useMarked(React, controller, sessionId, hideWithoutButton = false) {
     // null hides the hover action. The trailing indicator only follows the mark.
     const readMark = () => hideWithoutButton && !controller.showRowButton() ? null : controller.isMarked(sessionId);
@@ -9282,19 +9905,19 @@ window.__ModuleLoader__.load({
     }, [sessionId, hideWithoutButton]);
     return marked;
   }
-
+  
   /** Settings for the sidebar action, attention-list position and shortcut bindings. */
   function createSessionMarksSettings(React, controller, t) {
     const h = React.createElement;
     const Switch = createSettingsSwitch(React);
-
+  
     return function SessionMarksSettings(props) {
       const tr = props && typeof props.t === 'function' ? props.t : t;
       const [, bump] = React.useState(0);
       const shortcutDisabledHint = props?.shortcutDisabledHint;
       const editor = useShortcutEditor(React, props?.shortcutPreferences, shortcutDisabledHint, props?.shortcutT || tr);
       React.useEffect(() => controller.subscribe(() => bump((value) => value + 1)), []);
-
+  
       const anchor = controller.anchor();
       const positions = h('div', { className: 'dnt-segments', role: 'group', 'aria-label': tr('config.anchor') },
         ...['top', 'bottom'].map((position) => h('button', {
@@ -9305,7 +9928,7 @@ window.__ModuleLoader__.load({
           onClick: () => controller.setAnchor(position),
         }, tr(position === 'top' ? 'config.anchorTop' : 'config.anchorBottom'))),
       );
-
+  
       return h('div', { className: 'dnt-settings', 'data-dsh-nav-history': 'session-marks' },
         settingsSection(h, 'general', tr('config.general'), null,
           settingsField(h, 'row-button', tr('config.showRowButton'), tr('config.showRowButtonHint'), h(Switch, {
@@ -9322,11 +9945,11 @@ window.__ModuleLoader__.load({
       );
     };
   }
-
+  
   /** Hover action for one session row: a flag that toggles the mark. */
   function createSessionMarkRowButton(React, controller, t) {
     const h = React.createElement;
-
+  
     return function SessionMarkRowButton(props) {
       const sessionId = props && typeof props.sessionId === 'string' ? props.sessionId : null;
       const marked = useMarked(React, controller, sessionId, true);
@@ -9342,11 +9965,11 @@ window.__ModuleLoader__.load({
       }, h('span', { className: 'smk-glyph', 'aria-hidden': 'true' }, marked ? '⚑' : '⚐'));
     };
   }
-
+  
   /** Persisted indicator after a marked row's time label. */
   function createSessionMarkIndicator(React, controller, t) {
     const h = React.createElement;
-
+  
     return function SessionMarkIndicator(props) {
       const sessionId = props && typeof props.sessionId === 'string' ? props.sessionId : null;
       const marked = useMarked(React, controller, sessionId);
@@ -9359,8 +9982,8 @@ window.__ModuleLoader__.load({
       }, '⚑');
     };
   }
-
-
+  
+  
   /** Native context-menu glyph for the mark action. */
   function createSessionMarkMenuIcon(React) {
     const h = React.createElement;
@@ -9382,7 +10005,7 @@ window.__ModuleLoader__.load({
   /** Short-lived toast for no-mark / no-session feedback. */
   function createSessionMarkToast(React, controller) {
     const h = React.createElement;
-
+  
     return function SessionMarkToast() {
       const [toast, setToast] = React.useState(() => controller.getToast());
       React.useEffect(() => controller.subscribe(() => setToast(controller.getToast())), []);
@@ -9395,7 +10018,7 @@ window.__ModuleLoader__.load({
       }, toast.text);
     };
   }
-
+  
   /** Compact attention dock: the unified detail list expands above it. */
   function createSessionAttentionHud(React, controller, t, preferences, shortcuts) {
     const h = React.createElement;
@@ -9459,7 +10082,7 @@ window.__ModuleLoader__.load({
         strokeLinecap: 'round',
       }),
     ]);
-
+  
     return function SessionAttentionHud() {
       const [, bump] = React.useState(0);
       const [left, setLeft] = React.useState(12);
@@ -9509,7 +10132,7 @@ window.__ModuleLoader__.load({
         : { start: 0, end: 0 };
       const activePageCount = activeBounds.end - activeBounds.start;
       useFixedPageKeys(React, shortcuts, 'attention', activePageCount, t, panelRef, { pages: totalPages });
-
+  
       useLayoutEffect(() => {
         const panel = panelRef.current;
         if (!open || !panel || !pageOwnsKeys(panel)) return undefined;
@@ -9529,7 +10152,7 @@ window.__ModuleLoader__.load({
           });
         };
       }, [open]);
-
+  
       useLayoutEffect(() => {
         if (!open) return;
         const option = panelRef.current?.querySelector?.(`[role="option"][data-item-index="${panelIndex}"]`);
@@ -9539,13 +10162,13 @@ window.__ModuleLoader__.load({
         }
         option?.scrollIntoView?.({ block: 'nearest' });
       }, [open, panelIndex, activeItemId]);
-
+  
       const sidebarLocateEnabled = controller.sidebarLocate();
       const visiblePreviewId = open && sidebarLocateEnabled && previewSessionId
         && panelItems.some((entry) => entry.sessionId === previewSessionId)
         ? previewSessionId
         : null;
-
+  
       /**
        * Remember where the workspace browser was before hover changed it. The
        * first preview of one hover sequence owns the snapshot; moving between
@@ -9557,7 +10180,7 @@ window.__ModuleLoader__.load({
           locateFinishTimerRef.current = null;
         }
       };
-
+  
       const beginLocateRestore = (dom) => {
         if (locateRestoreRef.current) {
           // Reopening inside the grace keeps the pre-close baseline, but a commit
@@ -9583,7 +10206,7 @@ window.__ModuleLoader__.load({
         clearLocateFinishTimer();
         return restore;
       };
-
+  
       /**
        * Finish a hover preview after a short grace period. The grace lets the
        * pointer move from the attention panel into the sidebar (or back into the
@@ -9598,7 +10221,7 @@ window.__ModuleLoader__.load({
           finishLocateRestore();
         }, SMK_LOCATE_RESTORE_MS);
       };
-
+  
       /** Expand a folded workspace so its hovered session can be highlighted. */
       const expandWorkspaceFor = (dom, sessionId) => {
         const workspaceId = controller.workspaceIdOf(sessionId);
@@ -9618,7 +10241,7 @@ window.__ModuleLoader__.load({
           return false;
         }
       };
-
+  
       /**
        * Hover previews never select a session. If the user actually opened one of
        * the previewed sessions (or another session), keep the workspace where it
@@ -9679,7 +10302,7 @@ window.__ModuleLoader__.load({
           setTimeout(applyScroll, 0);
         }
       };
-
+  
       useLayoutEffect(() => {
         locatePreviewRef.current = visiblePreviewId;
         if (!visiblePreviewId) return undefined;
@@ -9691,7 +10314,7 @@ window.__ModuleLoader__.load({
           scheduleLocateRestore();
         };
       }, [visiblePreviewId]);
-
+  
       useLayoutEffect(() => {
         const dom = panelRef.current?.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
         const clearLocated = () => {
@@ -9748,7 +10371,7 @@ window.__ModuleLoader__.load({
         apply(0);
         return undefined;
       }, [visiblePreviewId, panelItemIds, open, sidebarLocateEnabled]);
-
+  
       React.useEffect(() => () => {
         const dom = panelRef.current?.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
         clearLocateFinishTimer();
@@ -9759,7 +10382,7 @@ window.__ModuleLoader__.load({
         locatedRowRef.current = null;
         lastLocatedIdRef.current = null;
       }, []);
-
+  
       const openRow = (index) => {
         const current = controller.getMarkPicker();
         const row = index ?? current?.index;
@@ -9770,7 +10393,7 @@ window.__ModuleLoader__.load({
         if (!opened) locateCommitRef.current = false;
         return opened;
       };
-
+  
       const openNumber = (key) => {
         const current = controller.getMarkPicker();
         if (!current || current.items.length === 0) return false;
@@ -9785,13 +10408,13 @@ window.__ModuleLoader__.load({
         if (!opened) locateCommitRef.current = false;
         return opened;
       };
-
+  
       const syncPickerPreview = () => {
         pointerSuppressedRef.current = true;
         const next = controller.getMarkPicker();
         setPreviewSessionId(next?.items?.[next.index]?.sessionId ?? null);
       };
-
+  
       const handleRowPointer = (sessionId, event) => {
         const hasCoords = typeof event?.clientX === 'number' && typeof event?.clientY === 'number';
         if (hasCoords) {
@@ -9802,7 +10425,7 @@ window.__ModuleLoader__.load({
         pointerSuppressedRef.current = false;
         setPreviewSessionId(sessionId);
       };
-
+  
       useLayoutEffect(() => {
         if (!open) {
           setHintMinHeight(0);
@@ -9835,13 +10458,13 @@ window.__ModuleLoader__.load({
         const initial = controller.getMarkPicker();
         setPreviewSessionId(initial?.items?.[initial.index]?.sessionId ?? null);
       }, [open]);
-
+  
       const selectPage = (pageIndex) => {
         if (!controller.selectMarkPickerPage(pageIndex)) return;
         syncPickerPreview();
         panelRef.current?.focus?.({ preventScroll: true });
       };
-
+  
       React.useEffect(() => {
         const dom = typeof document !== 'undefined' ? document : null;
         if (dom === null || typeof dom.querySelector !== 'function') return undefined;
@@ -9945,7 +10568,7 @@ window.__ModuleLoader__.load({
           }
         };
       }, []);
-
+  
       React.useEffect(() => {
         if (!open) return undefined;
         const dom = typeof document !== 'undefined' ? document : null;
@@ -9960,7 +10583,7 @@ window.__ModuleLoader__.load({
         dom.addEventListener('pointerdown', onPointerDown, true);
         return () => dom.removeEventListener('pointerdown', onPointerDown, true);
       }, [open]);
-
+  
       React.useEffect(() => {
         if (!open) return undefined;
         const dom = typeof document !== 'undefined' ? document : null;
@@ -9999,7 +10622,7 @@ window.__ModuleLoader__.load({
           }
         };
       }, [open]);
-
+  
       React.useEffect(() => {
         if (!open) return undefined;
         const dom = typeof document !== 'undefined' ? document : null;
@@ -10076,15 +10699,15 @@ window.__ModuleLoader__.load({
         dom.addEventListener('keydown', onKeyDown, true);
         return () => dom.removeEventListener('keydown', onKeyDown, true);
       }, [open]);
-
+  
       const attention = controller.attentionSummary();
       const { counts, totalCount, hiddenCount } = attention;
       if (totalCount === 0 && !open) return null;
-
+  
       if (!open) {
         windowStartRef.current = 0;
       }
-
+  
       const isMac = shortcuts?.platform === 'macos';
       const modifierKey = isMac ? '⌘' : 'Ctrl';
       const soloHint = formatText(t, 'filter.soloHint', { key: modifierKey });
@@ -10203,7 +10826,7 @@ window.__ModuleLoader__.load({
           h('span', { key: 'label' }, t('filter.sidebarLocateShort')),
         ]),
       );
-
+  
       const renderRow = (entry, globalIndex, offsetInPage, isActivePage) => {
         const badgeKey = pickerKeyForOffset(offsetInPage);
         const pendingLabels = entry.pending ? smkPendingLabels(t, entry.pending) : null;
@@ -10267,7 +10890,7 @@ window.__ModuleLoader__.load({
           }, '⚑') : null,
         ]);
       };
-
+  
       const availWidth = Math.max(260, viewportSize.width - left - 16);
       const availHeight = Math.max(220, viewportSize.height - (anchor === 'bottom' ? bottom : 48) - 16);
       const maxColumns = Math.max(
@@ -10287,12 +10910,12 @@ window.__ModuleLoader__.load({
         : 0;
       windowStartRef.current = windowStart;
       const windowEnd = paged ? Math.min(totalPages, windowStart + visibleCols) : totalPages;
-
+  
       const desiredWidth = visibleCols <= 1
         ? SMK_SINGLE_WIDTH
         : (visibleCols * SMK_COL_WIDTH + (visibleCols - 1) * SMK_COL_GAP + SMK_PANEL_PAD);
       const panelWidth = Math.min(desiredWidth, availWidth);
-
+  
       // Tiling several pages means the panel is at least two columns wide, so the
       // pager can ride in the header row instead of claiming a line of its own.
       const pagerInline = visibleCols > 1;
@@ -10347,7 +10970,7 @@ window.__ModuleLoader__.load({
           }, '›'),
         ])
         : null;
-
+  
       let list;
       if (panelItems.length === 0) {
         list = h('div', { key: 'empty', className: 'smk-attn-empty' }, t('attn.empty'));
@@ -10408,7 +11031,7 @@ window.__ModuleLoader__.load({
           onMouseLeave: () => setPreviewSessionId(null),
         }, columns);
       }
-
+  
       const baseHint = panelItems.length === 0
         ? t('picker.emptyHint')
         : totalPages > 1
@@ -10425,7 +11048,7 @@ window.__ModuleLoader__.load({
             : locateFocused
               ? t('filter.sidebarLocateKeyFooter')
               : baseHint;
-
+  
       const hasVisibleChips = counts.marked > 0 || counts.pending > 0 || counts.completed > 0 || counts.running > 0;
       const summary = hasVisibleChips
         ? String(t('attn.summary'))
@@ -10434,7 +11057,7 @@ window.__ModuleLoader__.load({
           .replace('{completed}', String(counts.completed))
           .replace('{running}', String(counts.running))
         : String(t('attn.summaryHidden')).replace('{hidden}', String(hiddenCount));
-
+  
       const chip = (key, kind, count, label) => (count > 0 ? h('span', {
         key,
         className: `smk-attn-stat smk-attn-stat-${kind}`,
@@ -10450,7 +11073,7 @@ window.__ModuleLoader__.load({
               : h('span', { key: 'glyph', 'aria-hidden': 'true' }, '⚑'),
         h('span', { key: 'count', className: 'smk-attn-stat-count' }, String(count)),
       ]) : null);
-
+  
       const head = h('div', { key: 'head', className: 'smk-picker-head' }, [
         h('span', { key: 'title', className: 'smk-picker-title' }, t('picker.title')),
         filterRow,
@@ -10475,7 +11098,7 @@ window.__ModuleLoader__.load({
       const panelChildren = (anchor === 'bottom'
         ? [hint, list, pagerRow, head]
         : [head, pagerRow, list, hint]).filter(Boolean);
-
+  
       return h('div', {
         ref: rootRef,
         className: 'smk-attn',
@@ -10527,6 +11150,306 @@ window.__ModuleLoader__.load({
   }
 
   /**
+   * The full browse-history list and its small flag toggle. The bottom bar
+   * belongs to pinned conversations; this dock is the only place that lists
+   * every recorded stop, including entries behind the current cursor.
+   */
+
+  function createHistoryPanel(options) {
+    const opts = options || {};
+    const controller = opts.controller || opts.nav || null;
+    const listeners = new Set();
+    let open = false;
+
+    function notify() {
+      for (const listener of [...listeners]) {
+        try {
+          listener();
+        } catch (error) {
+          // one broken subscriber must not keep the panel from closing
+        }
+      }
+    }
+
+    function setOpen(next) {
+      const value = next === true;
+      if (open === value) return false;
+      open = value;
+      notify();
+      return true;
+    }
+
+    return {
+      controller,
+      isOpen: () => open,
+      open: () => setOpen(true),
+      close: () => setOpen(false),
+      toggle: () => setOpen(!open),
+      subscribe(listener) {
+        if (typeof listener !== 'function') return () => {};
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      dispose() {
+        open = false;
+        listeners.clear();
+      },
+    };
+  }
+
+  function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
+    const h = React.createElement;
+    const useLayoutEffect = React.useLayoutEffect ?? React.useEffect;
+    const label = (key) => (typeof t === 'function' ? t(key) : key);
+    const flagIcon = (key) => h('svg', {
+      key,
+      className: 'smk-attn-muted-icon dnh-hist-flag',
+      viewBox: '0 0 16 16',
+      width: 14,
+      height: 14,
+      fill: 'none',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    }, [
+      h('path', { key: 'stem', d: 'M3.8 2.2v11.6', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+      h('path', { key: 'cloth', d: 'M3.8 3.2h7.8L10 5.7l1.6 2.6H3.8', stroke: 'currentColor', strokeWidth: 1.4, strokeLinejoin: 'round' }),
+    ]);
+    const kindIcon = (kind, key) => h('svg', {
+      key,
+      className: `dnh-hist-kind${kind === 'panel' ? ' is-panel' : ''}`,
+      viewBox: '0 0 16 16',
+      width: 14,
+      height: 14,
+      fill: 'none',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    }, kind === 'panel'
+      ? [
+        h('rect', { key: 'frame', x: 2.5, y: 2.8, width: 11, height: 10.4, rx: 1.7, stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('path', { key: 'bar', d: 'M2.8 5.8h10.4', stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('path', { key: 'dots', d: 'M4.5 4.35h.1M6.2 4.35h.1', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }),
+      ]
+      : [
+        h('path', { key: 'bubble', d: 'M3.2 3.4h9.6c.5 0 .9.4.9.9v5.1c0 .5-.4.9-.9.9H7.4L4.2 12.8v-2.5h-1c-.5 0-.9-.4-.9-.9V4.3c0-.5.4-.9.9-.9Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
+        h('path', { key: 'lines', d: 'M5 6h6M5 8.1h3.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
+      ]);
+    const modeIcon = (key) => h('svg', {
+      key,
+      className: 'smk-attn-muted-icon dnh-mode-icon',
+      viewBox: '0 0 16 16',
+      width: 14,
+      height: 14,
+      fill: 'none',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    }, [
+      h('path', { key: 'top', d: 'M2.5 4.5h10.5M2.5 11.5h10.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+      h('circle', { key: 'top-knob', cx: 5.5, cy: 4.5, r: 1.6, fill: 'currentColor' }),
+      h('circle', { key: 'bottom-knob', cx: 10.5, cy: 11.5, r: 1.6, fill: 'currentColor' }),
+    ]);
+
+    return function HistoryHud() {
+      const [, bump] = React.useState(0);
+      const rootRef = React.useRef(null);
+      const panelRef = React.useRef(null);
+      const toggleRef = React.useRef(null);
+      const activeRef = React.useRef(null);
+      const previousFocus = React.useRef(null);
+
+      React.useEffect(() => {
+        let alive = true;
+        const refresh = () => {
+          if (alive) bump((value) => value + 1);
+        };
+        const disposers = [
+          panel.subscribe(refresh),
+          nav.subscribe(refresh),
+          marks?.subscribe?.(refresh),
+          preferences?.subscribe?.(refresh),
+          barMode?.subscribe?.(refresh),
+        ].filter((dispose) => typeof dispose === 'function');
+        return () => {
+          alive = false;
+          for (const dispose of disposers) {
+            try {
+              dispose();
+            } catch (error) {
+              // ignore
+            }
+          }
+        };
+      }, []);
+
+      const open = panel.isOpen();
+      const snapshot = nav.getSnapshot();
+      const history = Array.isArray(snapshot.history) ? snapshot.history : [];
+      const anchor = marks?.getSnapshot?.()?.anchor === 'top' ? 'top' : 'bottom';
+      const historyDock = Boolean(barMode && typeof barMode.isHistory === 'function' && barMode.isHistory());
+      const modeTitle = label(historyDock ? 'barMode.toPinned' : 'barMode.toHistory');
+      const entry = preferences?.entry?.(SM_ATTENTION_ID);
+      const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
+      const title = keys ? `${label('history.title')} (${keys})` : label('history.title');
+      const position = history.length > 0 ? `${snapshot.index + 1}/${history.length}` : '0/0';
+
+      useLayoutEffect(() => {
+        if (!open) return undefined;
+        const doc = rootRef.current?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        if (open && doc) {
+          const active = doc.activeElement || null;
+          previousFocus.current = active && typeof rootRef.current?.contains === 'function' && rootRef.current.contains(active)
+            ? null
+            : active;
+        }
+        const focusable = activeRef.current || panelRef.current;
+        try {
+          focusable?.focus?.({ preventScroll: true });
+          activeRef.current?.scrollIntoView?.({ block: 'nearest' });
+        } catch (error) {
+          // focus is a nicety; the list still works with the pointer
+        }
+        return () => {
+          const saved = previousFocus.current;
+          const previous = saved && saved.isConnected !== false ? saved : toggleRef.current;
+          previousFocus.current = null;
+          try {
+            previous?.focus?.({ preventScroll: true });
+          } catch (error) {
+            // ignore
+          }
+        };
+      }, [open]);
+
+      React.useEffect(() => {
+        if (!open || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+        const outside = (event) => {
+          const root = rootRef.current;
+          const target = event && event.target;
+          if (root && target && typeof root.contains === 'function' && root.contains(target)) return;
+          panel.close();
+        };
+        const onKey = (event) => {
+          if (!event || event.key !== 'Escape' || event.defaultPrevented) return;
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          panel.close();
+        };
+        document.addEventListener('pointerdown', outside, true);
+        document.addEventListener('keydown', onKey, true);
+        return () => {
+          document.removeEventListener('pointerdown', outside, true);
+          document.removeEventListener('keydown', onKey, true);
+        };
+      }, [open]);
+
+      const moveFocus = (event) => {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+        const steps = { ArrowUp: -1, ArrowDown: 1 };
+        const step = steps[event.key];
+        const buttons = event.currentTarget && typeof event.currentTarget.querySelectorAll === 'function'
+          ? Array.from(event.currentTarget.querySelectorAll('[data-history-index]'))
+          : [];
+        if (buttons.length === 0) return;
+        const focused = event.target?.closest?.('[data-history-index]') || event.target;
+        let at = buttons.indexOf(focused);
+        if (at < 0) at = buttons.indexOf(event.target);
+        let next = null;
+        if (typeof step === 'number') next = buttons[(Math.max(0, at) + step + buttons.length) % buttons.length];
+        else if (event.key === 'Home') next = buttons[0];
+        else if (event.key === 'End') next = buttons[buttons.length - 1];
+        if (!next) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        next.focus?.();
+      };
+
+      const toggle = h('button', {
+        key: 'toggle',
+        ref: toggleRef,
+        type: 'button',
+        className: 'smk-attn-toggle smk-attn-toggle-muted dnh-hist-toggle',
+        style: open ? { display: 'none' } : undefined,
+        'data-muted': 'true',
+        title,
+        'aria-label': title,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open,
+        onClick: () => panel.toggle(),
+      }, flagIcon('flag'));
+      const modeButton = barMode ? h('button', {
+        key: 'mode',
+        type: 'button',
+        className: 'smk-attn-toggle smk-attn-toggle-muted dnh-mode-toggle',
+        title: modeTitle,
+        'aria-label': modeTitle,
+        'aria-pressed': historyDock,
+        'data-bar-mode': historyDock ? 'history' : 'pinned',
+        onClick: () => barMode.toggle(),
+      }, modeIcon('mode')) : null;
+      const actions = h('div', {
+        key: 'actions',
+        className: 'dnh-hist-actions',
+        style: open ? { display: 'none' } : undefined,
+      }, [toggle, modeButton]);
+      const list = open ? h('div', {
+        key: 'panel',
+        ref: panelRef,
+        className: 'smk-attn-panel dnh-hist-panel',
+        tabIndex: -1,
+        role: 'dialog',
+        'aria-label': label('history.title'),
+        'data-shortcut-modal': SM_ATTENTION_ID,
+        'data-dsh-nav-history': 'attention-list',
+        'data-panel-kind': 'history',
+        onBlur: (event) => {
+          const next = event.relatedTarget;
+          if (!next || event.currentTarget.contains?.(next)) return;
+          panel.close();
+        },
+      }, [
+        h('div', { key: 'head', className: 'dnh-hist-head' },
+          h('span', { key: 'title', className: 'dnh-hist-title' }, label('history.title')),
+          h('span', { key: 'count', className: 'dnh-hist-count', 'aria-hidden': 'true' }, position),
+        ),
+        history.length > 0
+          ? h('div', {
+            key: 'list',
+            className: 'dnh-hist-list',
+            role: 'listbox',
+            'aria-label': label('history.title'),
+            onKeyDown: moveFocus,
+          }, ...history.map((item) => {
+            const text = item.label || label('history.emptyLabel');
+            return h('button', {
+              key: `history-${item.index}-${item.at}`,
+              type: 'button',
+              role: 'option',
+              ref: item.active ? (node) => { activeRef.current = node; } : undefined,
+              className: `dnh-hist-item${item.active ? ' is-active' : ''}${item.kind === 'panel' ? ' is-panel' : ''}`,
+              'aria-selected': item.active,
+              'aria-current': item.active ? 'page' : undefined,
+              'data-history-index': item.index,
+              'data-entry-kind': item.kind,
+              title: item.active ? `${text} · ${label('history.current')}` : text,
+              onClick: () => {
+                if (!item.active) nav.jumpTo(item.index);
+                panel.close();
+              },
+            }, kindIcon(item.kind, 'kind'), h('span', { key: 'label', className: 'dnh-hist-label' }, text));
+          }))
+          : h('div', { key: 'empty', className: 'dnh-hist-empty' }, label('history.empty')),
+      ]) : null;
+
+      return h('div', {
+        ref: rootRef,
+        className: 'smk-attn dnh-hist-dock',
+        'data-anchor': anchor,
+        'data-open': open ? 'true' : 'false',
+        'data-dsh-nav-history': 'history-hud',
+      }, [actions, list]);
+    };
+  }
+
+  /**
    * Build the client half of the plugin. React is injected instead of required
    * here so the whole module graph can be imported and tested without a bundler.
    *
@@ -10551,7 +11474,7 @@ window.__ModuleLoader__.load({
         if (typeof disposer === 'function') owned.push(disposer);
         return disposer;
       };
-
+  
       keep(ctx.effect(
         () => ctx.locale.register(NS, { zh: { ...zh, ...toolZh }, en: { ...en, ...toolEn } }),
         'nav-history: dictionaries',
@@ -10582,7 +11505,7 @@ window.__ModuleLoader__.load({
           return key;
         }
       };
-
+  
       keep(ctx.effect(() => {
         const style = document.createElement('style');
         style.setAttribute('data-dsh-nav-history', '');
@@ -10590,7 +11513,7 @@ window.__ModuleLoader__.load({
         document.head.appendChild(style);
         return () => style.remove();
       }, 'nav-history: styles'));
-
+  
       const settings = loadSettings();
       const toolStore = createToolStore([TOOL_BASIC, TOOL_NAV, TOOL_PRESETS, TOOL_MARKS]);
       keep(ctx.effect(() => () => toolStore.dispose(), 'nav-history: tool store'));
@@ -10616,7 +11539,7 @@ window.__ModuleLoader__.load({
         persistSettings: saveSettings,
         onError: (error) => console.warn('[nav-history] restore dropped one entry:', error),
       });
-
+  
       const composer = createComposerFocus(ctx);
       keep(ctx.effect(() => composer.install(), 'nav-history: composer focus'));
       const presets = createPresetController({
@@ -10628,7 +11551,11 @@ window.__ModuleLoader__.load({
       keep(ctx.effect(() => () => preferences.dispose(), 'nav-history: shortcut preferences'));
       const marks = createSessionMarks({ ctx, t: marksT });
       keep(ctx.effect(() => () => marks.dispose(), 'nav-history: session marks'));
-
+      const barMode = createBarModeStore();
+      keep(ctx.effect(() => () => barMode.dispose(), 'nav-history: bottom bar mode'));
+      const historyPanel = createHistoryPanel({ controller });
+      keep(ctx.effect(() => () => historyPanel.dispose(), 'nav-history: history panel'));
+  
       /** One gate per tool: every user-facing surface and shortcut checks it. */
       const navGate = {
         enabled: () => toolStore.getEnabled(TOOL_NAV),
@@ -10642,7 +11569,7 @@ window.__ModuleLoader__.load({
         enabled: () => toolStore.getEnabled(TOOL_MARKS),
         subscribe: (listener) => toolStore.subscribe(listener),
       };
-
+  
       const countPresets = () => {
         try {
           return orderedPresetSlots(presets.getSnapshot()).length;
@@ -10657,7 +11584,7 @@ window.__ModuleLoader__.load({
           return 0;
         }
       };
-
+  
       /** The preset tool can only act when the client's model directory exists. */
       const modelDirectoryAvailable = () => {
         try {
@@ -10666,9 +11593,9 @@ window.__ModuleLoader__.load({
           return false;
         }
       };
-
+  
       const BasicSettings = createBasicSettings(React, fallbackT);
-      const NavBar = createNavBar(React, controller, fallbackT, navGate, preferences);
+      const NavBar = createNavBar(React, controller, fallbackT, navGate, preferences, marks, marksT, marksGate, barMode);
       const NavSettings = createNavHistorySettings(React, controller, fallbackT);
       const PresetSettings = createPresetSettingsBlock(React, presets, presetT);
       const PresetMenuSurface = createPresetMenuSection(React, presets, presetT, ctx.shortcuts);
@@ -10680,8 +11607,8 @@ window.__ModuleLoader__.load({
       const MarkRowButton = createToolGate(React, createSessionMarkRowButton(React, marks, marksT), marksGate);
       const MarkIndicator = createToolGate(React, createSessionMarkIndicator(React, marks, marksT), marksGate);
       const MarkToast = createToolGate(React, createSessionMarkToast(React, marks), marksGate);
-      const MarkAttentionHud = createToolGate(React, createSessionAttentionHud(React, marks, marksT, preferences, ctx.shortcuts), marksGate);
-
+      const MarkAttentionHud = createToolGate(React, createHistoryHud(React, controller, marks, historyPanel, marksT, preferences, barMode), marksGate);
+  
       const tools = [
         {
           id: TOOL_BASIC,
@@ -10738,9 +11665,9 @@ window.__ModuleLoader__.load({
           Settings: MarkSettings,
         },
       ];
-
+  
       const ToolsetCard = createToolsetCard(React, { tools, store: toolStore, t: fallbackT, shortcutPreferences: preferences });
-
+  
       // Same call the chat's own "load earlier" button makes: session.loadOlder().
       // Preferring the service over a guessed DOM button removes a whole class of
       // failures (button moved into another transcript, hidden, or re-rendered).
@@ -10775,7 +11702,7 @@ window.__ModuleLoader__.load({
           }
         },
       });
-
+  
       /** Register into an optional host seat without taking the plugin down if it is taken. */
       const registerIntoSlot = (name, options, component) => {
         try {
@@ -10785,7 +11712,7 @@ window.__ModuleLoader__.load({
           return () => {};
         }
       };
-
+  
       /**
        * Install a group of listeners/shortcuts atomically: when one installer
        * throws, the ones already installed are rolled back, so a half-applied
@@ -10818,7 +11745,7 @@ window.__ModuleLoader__.load({
           }
         };
       };
-
+  
       /** Install a capability while its tool is on, dispose it while the tool is off. */
       const installGated = (gate, install) => {
         let dispose = null;
@@ -10858,15 +11785,15 @@ window.__ModuleLoader__.load({
           }
         };
       };
-
+  
       keep(ctx.slots.inject('shell.bottom', () =>
         registerIntoSlot('shell.bottom', { locale: NS, registrant: PKG }, NavBar),
       ));
-
+  
       keep(ctx.slots.inject('plugins.bundle.config', () =>
         registerIntoSlot('plugins.bundle.config', { key: PKG, order: 10, locale: NS, registrant: PKG }, ToolsetCard),
       ));
-
+  
       // Model presets live in the composer's model menu and in the frame-wide
       // overlay (its confirmation toast); both are owned by this same bundle.
       keep(ctx.slots.inject('conversation.input.model.options', () =>
@@ -10918,7 +11845,7 @@ window.__ModuleLoader__.load({
           MarkIndicator,
         ),
       ));
-
+  
       keep(ctx.effect(() => {
         const disposers = [];
         try {
@@ -10966,7 +11893,7 @@ window.__ModuleLoader__.load({
         ));
         disposers.push(installGated(
           marksGate,
-          () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences),
+          () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel),
         ));
         /* Native session context-menu row: the shared menu supplies the row
            style, separators and keyboard handling, so the mark action matches
@@ -11004,7 +11931,7 @@ window.__ModuleLoader__.load({
           }
         };
       }, 'nav-history: tracking'));
-
+  
       // The model-presets capability needs the active session's model directory;
       // both services belong to the same client root, so inject and follow the
       // workspace selection to rebind on every session switch.
@@ -11038,7 +11965,7 @@ window.__ModuleLoader__.load({
         presets.setScope(ctx);
         presets.bind();
       }
-
+  
       controller.start();
       console.info('[nav-history] ready', {
         version: VERSION,
@@ -11060,6 +11987,8 @@ window.__ModuleLoader__.load({
             }),
             back: controller.back,
             forward: controller.forward,
+            openSession: controller.openSession,
+            historyPanel: () => historyPanel.isOpen(),
             messageNav: (direction) => navigateUserMessage(direction),
             state: () => messageNavState(),
             tools: {
@@ -11127,7 +12056,7 @@ window.__ModuleLoader__.load({
         // ignore
       }
     }
-
+  
     return {
       name: PKG,
       inject: INJECT,

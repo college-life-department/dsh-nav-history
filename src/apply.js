@@ -15,6 +15,7 @@ import {
 import { zh, en } from './locales.js';
 import { navigateUserMessage, messageNavState, setMessageNavigationHost } from './conversation.js';
 import { createNavHistory } from './history.js';
+import { createBarModeStore } from './bar-mode.js';
 import {
   clampEntryWidth,
   clampVisible,
@@ -46,13 +47,13 @@ import { marksEn, marksZh } from './session-marks/locales.js';
 import { createSessionMarks } from './session-marks/controller.js';
 import { registerSessionMarkShortcuts } from './session-marks/shortcuts.js';
 import {
-  createSessionAttentionHud,
   createSessionMarkIndicator,
   createSessionMarkMenuIcon,
   createSessionMarkRowButton,
   createSessionMarksSettings,
   createSessionMarkToast,
 } from './session-marks/view.js';
+import { createHistoryHud, createHistoryPanel } from './history-panel.js';
 import { TS_CSS } from './toolset/styles.js';
 import { toolEn, toolZh } from './toolset/locales.js';
 import {
@@ -169,6 +170,10 @@ export function createClientModule(React) {
     keep(ctx.effect(() => () => preferences.dispose(), 'nav-history: shortcut preferences'));
     const marks = createSessionMarks({ ctx, t: marksT });
     keep(ctx.effect(() => () => marks.dispose(), 'nav-history: session marks'));
+    const barMode = createBarModeStore();
+    keep(ctx.effect(() => () => barMode.dispose(), 'nav-history: bottom bar mode'));
+    const historyPanel = createHistoryPanel({ controller });
+    keep(ctx.effect(() => () => historyPanel.dispose(), 'nav-history: history panel'));
 
     /** One gate per tool: every user-facing surface and shortcut checks it. */
     const navGate = {
@@ -209,7 +214,7 @@ export function createClientModule(React) {
     };
 
     const BasicSettings = createBasicSettings(React, fallbackT);
-    const NavBar = createNavBar(React, controller, fallbackT, navGate, preferences);
+    const NavBar = createNavBar(React, controller, fallbackT, navGate, preferences, marks, marksT, marksGate, barMode);
     const NavSettings = createNavHistorySettings(React, controller, fallbackT);
     const PresetSettings = createPresetSettingsBlock(React, presets, presetT);
     const PresetMenuSurface = createPresetMenuSection(React, presets, presetT, ctx.shortcuts);
@@ -221,7 +226,7 @@ export function createClientModule(React) {
     const MarkRowButton = createToolGate(React, createSessionMarkRowButton(React, marks, marksT), marksGate);
     const MarkIndicator = createToolGate(React, createSessionMarkIndicator(React, marks, marksT), marksGate);
     const MarkToast = createToolGate(React, createSessionMarkToast(React, marks), marksGate);
-    const MarkAttentionHud = createToolGate(React, createSessionAttentionHud(React, marks, marksT, preferences, ctx.shortcuts), marksGate);
+    const MarkAttentionHud = createToolGate(React, createHistoryHud(React, controller, marks, historyPanel, marksT, preferences, barMode), marksGate);
 
     const tools = [
       {
@@ -507,7 +512,7 @@ export function createClientModule(React) {
       ));
       disposers.push(installGated(
         marksGate,
-        () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences),
+        () => registerSessionMarkShortcuts(ctx.shortcuts, marks, marksT, preferences, historyPanel),
       ));
       /* Native session context-menu row: the shared menu supplies the row
          style, separators and keyboard handling, so the mark action matches
@@ -601,6 +606,8 @@ export function createClientModule(React) {
           }),
           back: controller.back,
           forward: controller.forward,
+          openSession: controller.openSession,
+          historyPanel: () => historyPanel.isOpen(),
           messageNav: (direction) => navigateUserMessage(direction),
           state: () => messageNavState(),
           tools: {

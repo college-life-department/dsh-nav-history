@@ -24,6 +24,16 @@ import {
 } from './engine.js';
 
 /** Build the marks controller once per plugin instance. */
+/** The one status a pinned conversation shows in the bottom bar. */
+function pinStateOf(activity) {
+  if (!activity) return 'idle';
+  if (activity.pending) return 'waiting';
+  if (activity.running || activity.subagents > 0) return 'running';
+  if (activity.completionFailed) return 'failed';
+  if (activity.completionUnread) return 'completed';
+  return 'idle';
+}
+
 function createSessionMarks(options) {
   const ctx = options.ctx;
   const t = options.t;
@@ -207,6 +217,7 @@ function createSessionMarks(options) {
       pendingKind,
       pending: pendingKind !== null,
       completionUnread: status?.completionUnread === true,
+      completionFailed: status?.completionFailed === true,
     };
   }
 
@@ -250,7 +261,7 @@ function createSessionMarks(options) {
     return sessionIds
       .filter((sessionId) => {
         const activity = activityOf(sessionId, statuses, list);
-        if (!activity.completionUnread || activity.running || activity.subagents > 0 || activity.pending) return false;
+        if (!activity.completionUnread || activity.completionFailed || activity.running || activity.subagents > 0 || activity.pending) return false;
         const summary = summaryOf(sessionId);
         return !(summary && summary.origin === 'subagent');
       })
@@ -534,6 +545,32 @@ function createSessionMarks(options) {
     return true;
   }
 
+  /**
+   * Marked conversations in the order they were marked, each with the live
+   * row facts reduced to its bottom-bar state. Unlike `entries()`, which the
+   * sidebar-facing tools keep in workspace order, this list never re-sorts.
+   */
+  function pinnedEntries() {
+    const ready = catalogReady();
+    const statuses = statusMap();
+    const list = sessionList();
+    const archived = archivedSessionIds();
+    const pinned = [];
+    for (const sessionId of state.ids) {
+      if (ready && summaryOf(sessionId) === null) continue;
+      if (archived.has(sessionId)) continue;
+      const activity = activityOf(sessionId, statuses, list);
+      pinned.push({
+        sessionId,
+        title: titleOf(sessionId),
+        cwd: cwdOf(sessionId),
+        status: pinStateOf(activity),
+        pendingKind: activity.pendingKind,
+      });
+    }
+    return pinned;
+  }
+
   function getSnapshot() {
     return {
       version: 1,
@@ -545,6 +582,7 @@ function createSessionMarks(options) {
       sidebarLocate: state.sidebarLocate !== false,
       anchor: state.anchor === 'top' ? 'top' : 'bottom',
       entries: entries(),
+      pinnedEntries: pinnedEntries(),
     };
   }
 
@@ -831,6 +869,8 @@ function createSessionMarks(options) {
   return {
     getSnapshot,
     entries,
+    pinnedEntries,
+    getPinnedEntries: pinnedEntries,
     pendingEntries,
     completedEntries,
     attentionEntries,

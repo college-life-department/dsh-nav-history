@@ -599,22 +599,23 @@ const SM_CSS = `
   }
   .dnh-mode-toggle {
     position: relative;
+    box-sizing: border-box;
+    justify-content: center;
+    min-width: 40px;
+    padding: 0 7px;
     transition: color 120ms ease, opacity 120ms ease;
+  }
+  .dnh-mode-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
   .dnh-mode-toggle[data-bar-mode='history'] {
     opacity: 1;
     color: var(--dsw-alias-brand-primary);
-  }
-  .dnh-mode-toggle[data-bar-mode='history']::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: 3px;
-    width: 4px;
-    height: 4px;
-    margin-left: -2px;
-    border-radius: 50%;
-    background: currentColor;
   }
   .dnh-hist-dock .dnh-hist-toggle {
     color: var(--dsw-alias-label-secondary);

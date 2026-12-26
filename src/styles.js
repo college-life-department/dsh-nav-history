@@ -105,6 +105,9 @@ const CSS = `
   .dnh-item-panel {
     color: var(--dsw-alias-label-secondary);
   }
+  .dnh-item-active.dnh-item-panel {
+    color: var(--dsw-alias-label-primary);
+  }
   .dnh-count {
     flex: none;
     margin-left: auto;
@@ -269,6 +272,13 @@ const CSS = `
   }
   .dnh-more-row:hover {
     background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+  }
+  .dnh-more-row.dnh-more-active {
+    background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+  }
+  .dnh-more-row.dnh-more-active .dnh-more-main {
+    color: var(--dsw-alias-label-primary);
+    font-weight: 600;
   }
   .dnh-more-main {
     appearance: none;

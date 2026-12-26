@@ -545,6 +545,7 @@ test('a message shortcut can be recorded, cleared and restored on the basic sett
 
 test('record Back and Forward directly on the tool page and show the new keys on the history bar', async () => {
   resetStorage();
+  storage.set(BAR_MODE_STORAGE_KEY, 'history');
   const runtime = createHookRuntime();
   const harness = applyBundle(undefined, runtime.React);
   mountToolSettings(runtime, harness, 'nav-history');
@@ -573,6 +574,7 @@ test('record Back and Forward directly on the tool page and show the new keys on
     for (const [action, code] of commands) {
       const button = findAll(runtime.tree, (node) => node[1]?.['aria-label'] === action)[0];
       assert.equal(button[1].title, `${action} (Ctrl+Alt+${code.slice(-1)})`);
+      assert.equal(button[1]['data-dock-action'], action, 'history mode keeps the history arrows');
     }
   } finally {
     runtime.unmount();
@@ -1287,6 +1289,9 @@ test('the HUD mode button switches between pinned conversations and history, and
     const modeName = mode[1]['aria-label'];
     assert.equal(modeName, 'barMode.label', 'the pressed button has a stable accessible name');
     assert.equal(mode[1].title, 'barMode.toHistory');
+    assert.equal(findAll(mode, (node) => hasClass(node, 'dnh-mode-label'))[0][2], 'Tag',
+      'pinned conversations are identified by the Tag label, not an ambiguous icon');
+    assert.equal(findAll(mode, (node) => hasClass(node, 'dnh-mode-icon')).length, 0);
     assert.deepEqual(pinnedIds(firstRuntime.tree), ['s2', 's1']);
     assert.equal(findAll(firstRuntime.tree, (node) => hasClass(node, 'dnh-loc')).length, 0);
 
@@ -1297,6 +1302,7 @@ test('the HUD mode button switches between pinned conversations and history, and
     assert.equal(mode[1]['aria-pressed'], true);
     assert.equal(mode[1]['aria-label'], modeName, 'only aria-pressed changes with the display mode');
     assert.equal(mode[1].title, 'barMode.toPinned');
+    assert.equal(findAll(mode, (node) => hasClass(node, 'dnh-mode-label'))[0][2], 'HIST');
     assert.deepEqual(pinnedIds(firstRuntime.tree), [], 'history mode hides the marked-conversation chips immediately');
     const locators = (tree) => findAll(tree, (node) => hasClass(node, 'dnh-loc') || hasClass(node, 'dnh-item'));
     assert.ok(locators(firstRuntime.tree).length > 0, 'history mode shows the ordinary history bar');
@@ -1328,12 +1334,15 @@ test('the HUD mode button switches between pinned conversations and history, and
     mode = findAll(secondRuntime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0];
     assert.equal(mode[1]['data-bar-mode'], 'history');
     assert.equal(mode[1]['aria-pressed'], true);
+    assert.equal(findAll(mode, (node) => hasClass(node, 'dnh-mode-label'))[0][2], 'HIST');
     assert.deepEqual(pinnedIds(secondRuntime.tree), []);
     assert.ok(locators(secondRuntime.tree).length > 0, 'history mode is restored on a fresh instance');
 
     // Switching back persists pinned as well.
     click(mode);
     assert.equal(storage.get(BAR_MODE_STORAGE_KEY), 'pinned');
+    mode = findAll(secondRuntime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0];
+    assert.equal(findAll(mode, (node) => hasClass(node, 'dnh-mode-label'))[0][2], 'Tag');
     assert.deepEqual(pinnedIds(secondRuntime.tree), ['s2', 's1', 's3']);
     assert.equal(second.bundleWindow.__dshNavHistory.historyPanel(), false);
   } finally {
@@ -1372,6 +1381,166 @@ test('the bottom bar mode shortcut toggles both displays through the real runtim
     assert.equal(shortcut(harness, 'nav-history.marks.toggle').defaults['desktop:windows'].code, 'KeyS',
       'the existing marking shortcut keeps its own default');
     assert.equal(shortcut(harness, 'nav-history.marks.attention').defaults['desktop:windows'].code, 'Backquote');
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('marked-session arrows and shortcuts cycle in mark order, wrap at both ends, and move the dock highlight', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    const previous = shortcut(harness, 'nav-history.marks.prev');
+    const next = shortcut(harness, 'nav-history.marks.next');
+    assert.equal(previous.label(), 'Nav History: shortcut.prevPinned');
+    assert.equal(next.label(), 'Nav History: shortcut.nextPinned');
+    for (const [command, code] of [[previous, 'ArrowLeft'], [next, 'ArrowRight']]) {
+      assert.deepEqual(command.defaults, {
+        'desktop:windows': { code, modifiers: ['alt', 'shift'] },
+        'desktop:macos': { code, modifiers: ['alt', 'shift'] },
+      }, 'marked-session stepping keeps desktop-only defaults');
+    }
+    assert.ok(previous.aliases.includes('上一个标记会话'));
+    assert.ok(next.aliases.includes('next marked session'));
+    // The pre-existing marking bindings are independent and untouched.
+    assert.equal(shortcut(harness, 'nav-history.marks.toggle').defaults['desktop:windows'].code, 'KeyS');
+    assert.equal(shortcut(harness, 'nav-history.marks.attention').defaults['desktop:windows'].code, 'Backquote');
+    assert.equal(shortcut(harness, 'nav-history.marks.bar-mode').defaults['desktop:windows'].code, 'KeyB');
+
+    harness.setSessions(['s1', 's2', 's3', 's4']);
+    mountNavigation(runtime, harness);
+    const nav = harness.bundleWindow.__dshNavHistory;
+    const arrow = (action) => findAll(runtime.tree, (node) => node[1]?.['data-dock-action'] === action)[0];
+    const activeIds = () => pinnedNodes(runtime.tree)
+      .filter((node) => node[1]['data-active'] === 'true')
+      .map((node) => node[1]['data-session-mark']);
+
+    // With no marks the dock is still in Tag mode, and both arrows are disabled with their own tooltip.
+    assert.equal(arrow('prev-pinned')[1]['aria-label'], 'prevPinned');
+    assert.equal(arrow('next-pinned')[1]['aria-label'], 'nextPinned');
+    assert.equal(arrow('prev-pinned')[1].title, 'prevPinned (Alt+Shift+ArrowLeft)');
+    assert.equal(arrow('next-pinned')[1].title, 'nextPinned (Alt+Shift+ArrowRight)');
+    assert.equal(arrow('prev-pinned')[1].disabled, true);
+    assert.equal(arrow('next-pinned')[1].disabled, true);
+
+    markInMenu(harness, 's3', 'Three');
+    markInMenu(harness, 's1', 'One');
+    markInMenu(harness, 's2', 'Two');
+    markInMenu(harness, 's4', 'Four');
+    assert.deepEqual(pinnedIds(runtime.tree), ['s3', 's1', 's2'], 'mark order, not workspace order, drives the cycle');
+    assert.deepEqual(activeIds(), ['s1'], 'the currently selected marked conversation is highlighted');
+    assert.equal(findAll(runtime.tree, (node) => hasClass(node, 'dnh-item-active')).length, 1);
+    const baseline = nav.dump().entries.length;
+
+    click(arrow('next-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's2');
+    assert.deepEqual(activeIds(), ['s2']);
+    assert.equal(harness.openedSessions.at(-1), 's2');
+    assert.equal(nav.dump().entries.length, baseline + 1, 'stepping is a normal, recorded visit');
+
+    click(arrow('prev-pinned'));
+    assert.equal(harness.selectionState.sessionId, 's1');
+    assert.deepEqual(activeIds(), ['s1']);
+
+    next.resolve({ region: 'page' }).run();
+    assert.equal(harness.selectionState.sessionId, 's2');
+    assert.deepEqual(activeIds(), ['s2']);
+    previous.resolve({ region: 'page' }).run();
+    assert.equal(harness.selectionState.sessionId, 's1');
+    previous.resolve({ region: 'page' }).run();
+    assert.equal(harness.selectionState.sessionId, 's3', 'previous wraps from the first mark to the last mark');
+    assert.deepEqual(activeIds(), ['s3']);
+    previous.resolve({ region: 'page' }).run();
+    assert.equal(harness.selectionState.sessionId, 's4');
+    assert.deepEqual(activeIds(), [], 'the highlighted hidden pin is not shown as a visible chip');
+
+    // The selected entry folded into +N carries the same highlight.
+    click(findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-btn'))[0]);
+    const hiddenRows = findAll(runtime.tree, (node) => hasClass(node, 'dnh-more-row'));
+    assert.deepEqual(hiddenRows.map((node) => node[1]['data-session-mark']), ['s4']);
+    assert.equal(hiddenRows[0][1]['data-active'], 'true');
+    assert.equal(hasClass(hiddenRows[0], 'dnh-more-active'), true);
+    assert.equal(findAll(hiddenRows[0], (node) => hasClass(node, 'dnh-more-main'))[0][1]['aria-current'], 'page');
+
+    next.resolve({ region: 'page' }).run();
+    assert.equal(harness.selectionState.sessionId, 's3', 'next wraps from the last mark back to the first');
+    assert.deepEqual(activeIds(), ['s3']);
+
+    // Tooltip keys come from the live shortcut preferences, so remapping is reflected immediately.
+    runtime.unmount();
+    const previousRow = harness.shortcutRows.find((row) => row.id === 'nav-history.marks.prev');
+    previousRow.binding = { code: 'KeyP', modifiers: ['control', 'alt'] };
+    previousRow.keys = ['Ctrl', '+', 'Alt', '+', 'P'];
+    previousRow.modified = true;
+    mountNavigation(runtime, harness);
+    assert.equal(arrow('prev-pinned')[1].title, 'prevPinned (Ctrl+Alt+P)');
+    assert.deepEqual(activeIds(), ['s3']);
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test('a marked conversation stays highlighted on a full-page plugin and single-pin navigation returns to it', () => {
+  resetStorage();
+  const runtime = createHookRuntime();
+  const harness = applyBundle(undefined, runtime.React);
+  try {
+    harness.setSessions(['s1', 's2']);
+    mountNavigation(runtime, harness);
+    const nav = harness.bundleWindow.__dshNavHistory;
+    const toggle = shortcut(harness, 'nav-history.marks.toggle');
+    const arrow = (action) => findAll(runtime.tree, (node) => node[1]?.['data-dock-action'] === action)[0];
+    const activeIds = () => pinnedNodes(runtime.tree)
+      .filter((node) => node[1]['data-active'] === 'true')
+      .map((node) => node[1]['data-session-mark']);
+
+    toggle.resolve({ region: 'page' }).run();
+    assert.deepEqual(pinnedIds(runtime.tree), ['s1']);
+    assert.deepEqual(activeIds(), ['s1']);
+    assert.equal(arrow('prev-pinned')[1].disabled, true, 'one pin on its own open conversation cannot step further');
+    assert.equal(arrow('next-pinned')[1].disabled, true);
+    assert.equal(hasClass(findAll(runtime.tree, (node) => hasClass(node, 'dnh-mode-toggle'))[0], 'dnh-mode-toggle'), true);
+
+    // A whole-page plugin is open, but s1 is still the selected workspace conversation behind it.
+    harness.ctx.layout.selectPanel('plugins');
+    assert.equal(harness.selectionState.panelId, 'plugins');
+    assert.deepEqual(pinnedIds(runtime.tree), ['s1']);
+    assert.deepEqual(activeIds(), ['s1'], 'the marked conversation stays highlighted on a full-page plugin');
+    const chip = pinnedNodes(runtime.tree)[0];
+    assert.equal(hasClass(chip, 'dnh-pin-active'), true);
+    assert.equal(findAll(chip, (node) => hasClass(node, 'dnh-pin-main'))[0][1]['aria-current'], 'page');
+    assert.equal(arrow('prev-pinned')[1].disabled, false, 'from the plugin page a single pin can return to its conversation');
+    assert.equal(arrow('next-pinned')[1].disabled, false);
+    const beforeReturn = nav.dump();
+    assert.equal(beforeReturn.entries.at(-1).panelId, 'plugins');
+    assert.equal(beforeReturn.entries.at(-1).sessionId, 's1');
+
+    click(arrow('next-pinned'));
+    assert.equal(harness.selectionState.panelId, null, 'stepping to the sole marked conversation closes the plugin page');
+    assert.equal(harness.selectionState.sessionId, 's1');
+    assert.deepEqual(activeIds(), ['s1']);
+    assert.equal(arrow('next-pinned')[1].disabled, true);
+    const returned = nav.dump();
+    assert.equal(returned.entries.length, beforeReturn.entries.length + 1);
+    assert.equal(returned.entries.at(-1).panelId, null);
+    assert.equal(returned.entries.at(-1).sessionId, 's1');
+    const afterReturn = returned.entries.length;
+    previousArrowDisabled(arrow('prev-pinned'));
+    function previousArrowDisabled(button) {
+      assert.equal(button[1].disabled, true, 'already on the only marked conversation, another step is a no-op');
+      click(button);
+      assert.equal(nav.dump().entries.length, afterReturn, 'a disabled-looking single-pin no-op never grows history');
+    }
+
+    // From an unmarked conversation there is no highlight, and the arrows enter the marked cycle.
+    nav.openSession('s2');
+    assert.equal(harness.selectionState.sessionId, 's2');
+    assert.deepEqual(activeIds(), []);
+    assert.equal(arrow('prev-pinned')[1].disabled, false);
+    click(findAll(runtime.tree, (node) => node[1]?.['data-dock-action'] === 'prev-pinned')[0]);
+    assert.equal(harness.selectionState.sessionId, 's1');
+    assert.deepEqual(activeIds(), ['s1']);
   } finally {
     runtime.unmount();
   }

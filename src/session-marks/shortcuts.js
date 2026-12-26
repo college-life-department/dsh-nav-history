@@ -1,7 +1,14 @@
-/** Editable global shortcuts for marking the active session and opening its attention list. */
+/** Editable global shortcuts for marking the active session, its attention list and marked-session navigation. */
 import { registerPluginShortcut } from '../shortcuts.js';
 import { LABEL_PREFIX } from '../constants.js';
-import { SM_ATTENTION_ID, SM_BAR_MODE_ID, SM_REGIONS, SM_TOGGLE_ID } from './constants.js';
+import {
+  SM_ATTENTION_ID,
+  SM_BAR_MODE_ID,
+  SM_NEXT_PINNED_ID,
+  SM_PREV_PINNED_ID,
+  SM_REGIONS,
+  SM_TOGGLE_ID,
+} from './constants.js';
 
 /** Desktop Ctrl+Alt+S (mark/unmark); the Web runtime needs a primary-modifier chord. */
 function toggleBinding() {
@@ -36,6 +43,15 @@ function barModeBinding() {
     'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
     'web:windows': { ...web, modifiers: web.modifiers.slice() },
     'web:macos': { ...web, modifiers: web.modifiers.slice() },
+  };
+}
+
+/** Desktop Alt+Shift+← / → step through marked conversations in the dock's order. */
+function pinnedStepBinding(code) {
+  const desktop = { code, modifiers: ['alt', 'shift'] };
+  return {
+    'desktop:windows': { ...desktop, modifiers: desktop.modifiers.slice() },
+    'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
   };
 }
 
@@ -87,6 +103,16 @@ function registerSessionMarkShortcuts(shortcuts, controller, t, preferences, his
   ], () => {
     if (barMode && typeof barMode.toggle === 'function') barMode.toggle();
   }, barModeBinding());
+
+  add(SM_PREV_PINNED_ID, 'shortcut.prevPinned', [
+    'previous marked conversation', 'previous marked session', 'previous pinned conversation',
+    'previous marked', '上一个标记会话', '上一个标记对话', '上一个标记', '切换上一个标记会话',
+  ], () => controller.cycle(-1), pinnedStepBinding('ArrowLeft'));
+
+  add(SM_NEXT_PINNED_ID, 'shortcut.nextPinned', [
+    'next marked conversation', 'next marked session', 'next pinned conversation',
+    'next marked', '下一个标记会话', '下一个标记对话', '下一个标记', '切换下一个标记会话',
+  ], () => controller.cycle(1), pinnedStepBinding('ArrowRight'));
 
   return () => {
     for (const dispose of disposers.splice(0)) {

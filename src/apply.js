@@ -170,7 +170,11 @@ export function createClientModule(React) {
     });
     const preferences = createShortcutPreferences(ctx.shortcuts);
     keep(ctx.effect(() => () => preferences.dispose(), 'nav-history: shortcut preferences'));
-    const marks = createSessionMarks({ ctx, t: marksT });
+    const marks = createSessionMarks({
+      ctx,
+      t: marksT,
+      openSession: (sessionId) => controller.openSession(sessionId),
+    });
     keep(ctx.effect(() => () => marks.dispose(), 'nav-history: session marks'));
     const barMode = createBarModeStore();
     keep(ctx.effect(() => () => barMode.dispose(), 'nav-history: bottom bar mode'));

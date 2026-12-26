@@ -5,9 +5,14 @@ import { ReactStub, findAll, renderNode, resetStorage, storage } from './support
 
 test('apply registers the bottom bar, shortcuts and tracking subscriptions', () => {
   resetStorage();
-  // One marked conversation keeps the bottom bar in its pinned-session form,
-  // so the shared entry-width preference can still be observed on a bar chip.
+  // Keep one marked conversation so the marks tool owns its subscriptions too;
+  // the bar itself is pinned to history mode below for this legacy integration
+  // path, which covers the history arrows and their shared entry width.
   storage.set('dsh.nav-history.marks.v1', JSON.stringify({ version: 1, ids: ['s2'] }));
+  // This integration test exercises the history arrows and their shared width
+  // preference. Marked-mode arrows, shortcuts and highlighting have their own
+  // runtime coverage in model-presets-apply.test.mjs.
+  storage.set('dsh.nav-history.bar-mode.v1', 'history');
   /* Slot commands only exist for occupied slots; seed all nine so this
      integration test keeps covering the full preset catalog. */
   storage.set('dsh.model-presets.v1', JSON.stringify({
@@ -203,6 +208,8 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
     'nav-history.history.prev-message',
     'nav-history.marks.attention',
     'nav-history.marks.bar-mode',
+    'nav-history.marks.next',
+    'nav-history.marks.prev',
     'nav-history.marks.toggle',
     'nav-history.presets.effort.down',
     'nav-history.presets.effort.up',
@@ -230,6 +237,8 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
   assert.equal(shortcutLabels['nav-history.marks.toggle'], 'Nav History: shortcut.toggle');
   assert.equal(shortcutLabels['nav-history.marks.attention'], 'Nav History: shortcut.attention');
   assert.equal(shortcutLabels['nav-history.marks.bar-mode'], 'Nav History: shortcut.barMode');
+  assert.equal(shortcutLabels['nav-history.marks.prev'], 'Nav History: shortcut.prevPinned');
+  assert.equal(shortcutLabels['nav-history.marks.next'], 'Nav History: shortcut.nextPinned');
   assert.equal(shortcutLabels['nav-history.session.prev'], 'Nav History: prevSession');
   assert.equal(shortcutLabels['nav-history.session.next'], 'Nav History: nextSession');
   const markToggle = registeredShortcuts.find((item) => item.id === 'nav-history.marks.toggle');
@@ -239,6 +248,20 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
   assert.deepEqual(barMode.defaults['desktop:windows'], { code: 'KeyB', modifiers: ['control', 'alt'] });
   assert.deepEqual(barMode.defaults['desktop:macos'], { code: 'KeyB', modifiers: ['control', 'alt'] });
   assert.deepEqual(barMode.defaults['web:windows'], { code: 'KeyB', modifiers: ['primary', 'alt'] });
+  const prevPinned = registeredShortcuts.find((item) => item.id === 'nav-history.marks.prev');
+  const nextPinned = registeredShortcuts.find((item) => item.id === 'nav-history.marks.next');
+  assert.deepEqual(prevPinned.defaults, {
+    'desktop:windows': { code: 'ArrowLeft', modifiers: ['alt', 'shift'] },
+    'desktop:macos': { code: 'ArrowLeft', modifiers: ['alt', 'shift'] },
+  });
+  assert.deepEqual(nextPinned.defaults, {
+    'desktop:windows': { code: 'ArrowRight', modifiers: ['alt', 'shift'] },
+    'desktop:macos': { code: 'ArrowRight', modifiers: ['alt', 'shift'] },
+  });
+  assert.ok(prevPinned.aliases.includes('上一个标记会话'));
+  assert.ok(nextPinned.aliases.includes('next marked session'));
+  assert.notEqual(prevPinned.defaults['desktop:windows'], nextPinned.defaults['desktop:windows'],
+    'each arrow owns a separate binding object');
   for (const shortcut of registeredShortcuts) {
     if (/^nav-history\.presets\.slot[1-9]$/u.test(shortcut.id)
       || /^nav-history\.history\.(prev|next)-message$/u.test(shortcut.id)) {
@@ -364,7 +387,12 @@ test('apply registers the bottom bar, shortcuts and tracking subscriptions', () 
   };
   const settings = navPage();
   const shortcutIds = (page) => findAll(page, (node) => node[1]?.['data-shortcut-id']).map((node) => node[1]['data-shortcut-id']);
-  assert.deepEqual(shortcutIds(settings), ['nav-history.history.back', 'nav-history.history.forward']);
+  assert.deepEqual(shortcutIds(settings), [
+    'nav-history.history.back',
+    'nav-history.history.forward',
+    'nav-history.marks.prev',
+    'nav-history.marks.next',
+  ]);
   const basicPage = configSlot.component({ initialView: { kind: 'tool', id: 'basic' } });
   const basicSettings = findAll(basicPage, (node) => node[1]?.toolId === 'basic')[0];
   assert.deepEqual(shortcutIds(renderNode(basicSettings)), [

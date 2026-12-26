@@ -119,6 +119,8 @@ function createNavHistory(options) {
       snapshot.canForward === next.canForward &&
       snapshot.label === next.label &&
       snapshot.kind === next.kind &&
+      snapshot.panelId === next.panelId &&
+      snapshot.sessionId === next.sessionId &&
       snapshot.maxVisible === next.maxVisible &&
       snapshot.entryWidth === next.entryWidth &&
       snapshot.barHeight === next.barHeight &&

@@ -37,6 +37,7 @@ function pinStateOf(activity) {
 function createSessionMarks(options) {
   const ctx = options.ctx;
   const t = options.t;
+  const openSession = typeof options.openSession === 'function' ? options.openSession : null;
   let state = loadMarkState();
   const listeners = new Set();
   let toast = null;
@@ -697,6 +698,13 @@ function createSessionMarks(options) {
 
   function open(sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return false;
+    if (openSession) {
+      try {
+        return openSession(sessionId) !== false;
+      } catch (error) {
+        return false;
+      }
+    }
     const workspace = service('uiWorkspace');
     if (!workspace || typeof workspace.openSession !== 'function') return false;
     try {
@@ -709,7 +717,7 @@ function createSessionMarks(options) {
 
   /** Jump to the next/previous marked session, wrapping at either end. */
   function cycle(delta) {
-    const order = entries().map((entry) => entry.sessionId);
+    const order = pinnedEntries().map((entry) => entry.sessionId);
     if (order.length === 0) {
       notify(t('toast.none'));
       return false;

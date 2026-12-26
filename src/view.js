@@ -20,6 +20,7 @@ import { installBarInsets } from './insets.js';
 import { formatText } from './toolset/routing.js';
 import { settingsSection, settingsField } from './toolset/settings.js';
 import { shortcutKeyText, useShortcutEditor } from './toolset/shortcut-editor.js';
+import { SM_NEXT_PINNED_ID, SM_PREV_PINNED_ID } from './session-marks/constants.js';
 
 export function createBasicSettings(React, t) {
   const h = React.createElement;
@@ -178,6 +179,8 @@ function createNavHistorySettings(React, controller, fallbackT) {
       settingsSection(h, 'shortcuts', t('config.groupShortcuts'), props?.shortcutDisabledHint || t('keys.hint'),
         editor.row(COMMAND_IDS.back, t('back')),
         editor.row(COMMAND_IDS.forward, t('forward')),
+        editor.row(SM_PREV_PINNED_ID, t('prevPinned')),
+        editor.row(SM_NEXT_PINNED_ID, t('nextPinned')),
       ),
     );
   };
@@ -332,11 +335,23 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
 
     if (!enabled) return null;
 
-    const buttonTitle = (action) => {
-      const entry = preferences?.entry(COMMAND_IDS[action]);
+    const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+    const titleWithKeys = (label, id) => {
+      const entry = preferences?.entry(id);
       const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
-      return keys ? `${t(action)} (${keys})` : t(action);
+      return keys ? `${label} (${keys})` : label;
     };
+    const buttonTitle = (action) => titleWithKeys(t(action), COMMAND_IDS[action]);
+    const backLabel = pinnedDock ? t('prevPinned') : t('back');
+    const forwardLabel = pinnedDock ? t('nextPinned') : t('forward');
+    const backTitle = pinnedDock ? titleWithKeys(backLabel, SM_PREV_PINNED_ID) : buttonTitle('back');
+    const forwardTitle = pinnedDock ? titleWithKeys(forwardLabel, SM_NEXT_PINNED_ID) : buttonTitle('forward');
+    const canPinnedStep = pinnedDock &&
+      typeof marks.cycle === 'function' &&
+      pinned.length > 0 &&
+      !(pinned.length === 1 && snapshot.panelId === null && pinned[0].sessionId === snapshot.sessionId);
+    const backDisabled = pinnedDock ? !canPinnedStep : !snapshot.canBack;
+    const forwardDisabled = pinnedDock ? !canPinnedStep : !snapshot.canForward;
     const count = snapshot.length > 1
       ? t('count')
         .replace('{index}', String(snapshot.index + 1))
@@ -349,10 +364,11 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         {
           type: 'button',
           className: 'dnh-btn',
-          disabled: !snapshot.canBack,
-          title: buttonTitle('back'),
-          'aria-label': t('back'),
-          onClick: () => controller.back(),
+          disabled: backDisabled,
+          title: backTitle,
+          'aria-label': backLabel,
+          'data-dock-action': pinnedDock ? 'prev-pinned' : 'back',
+          onClick: () => (pinnedDock ? marks.cycle(-1) : controller.back()),
         },
         h(NavIcon, { direction: 'back' }),
       ),
@@ -361,10 +377,11 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
         {
           type: 'button',
           className: 'dnh-btn',
-          disabled: !snapshot.canForward,
-          title: buttonTitle('forward'),
-          'aria-label': t('forward'),
-          onClick: () => controller.forward(),
+          disabled: forwardDisabled,
+          title: forwardTitle,
+          'aria-label': forwardLabel,
+          'data-dock-action': pinnedDock ? 'next-pinned' : 'forward',
+          onClick: () => (pinnedDock ? marks.cycle(1) : controller.forward()),
         },
         h(NavIcon, { direction: 'forward' }),
       ),
@@ -413,8 +430,7 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
     };
 
     // Marked-session docking belongs to the session-marks tool. If that tool
-    // is off, fall back to plain navigation history instead of an empty bar.
-    const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+    // is off, pinnedDock is false and the bar (and its arrows) use history.
     if (pinnedDock) {
       const list = pinned;
       const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
@@ -425,18 +441,21 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       for (const entry of visible) {
         const label = pinLabel(entry);
         const accessibleName = statusTitle(entry);
+        const active = snapshot.sessionId === entry.sessionId;
         children.push(h('div', {
           key: `pin-${entry.sessionId}`,
-          className: 'dnh-pin',
+          className: `dnh-pin${active ? ' dnh-pin-active' : ''}`,
           style: { maxWidth: `${snapshot.entryWidth}px` },
           'data-session-mark': entry.sessionId,
           'data-state': entry.status,
+          'data-active': active ? 'true' : undefined,
         },
           h('button', {
             type: 'button',
-            className: 'dnh-item dnh-pin-main',
+            className: `dnh-item dnh-pin-main${active ? ' dnh-item-active' : ''}`,
             title: accessibleName,
             'aria-label': accessibleName,
+            'aria-current': active ? 'page' : undefined,
             'data-session-id': entry.sessionId,
             onClick: () => openPinned(entry.sessionId),
           },
@@ -485,12 +504,20 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
             ...hidden.map((entry) => {
               const label = pinLabel(entry);
               const accessibleName = statusTitle(entry);
-              return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
+              const active = snapshot.sessionId === entry.sessionId;
+              return h('div', {
+                key: `more-${entry.sessionId}`,
+                className: `dnh-more-row${active ? ' dnh-more-active' : ''}`,
+                'data-session-mark': entry.sessionId,
+                'data-state': entry.status,
+                'data-active': active ? 'true' : undefined,
+              },
                 h('button', {
                   type: 'button',
                   className: 'dnh-more-main',
                   title: accessibleName,
                   'aria-label': accessibleName,
+                  'aria-current': active ? 'page' : undefined,
                   'data-session-id': entry.sessionId,
                   onClick: () => openPinned(entry.sessionId),
                 }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),
@@ -540,7 +567,7 @@ function createNavBar(React, controller, fallbackT, gate, preferences, marks, ma
       }
     }
 
-    if ((!marks || historyDock) && count !== '') {
+    if (!pinnedDock && count !== '') {
       children.push(h('span', { key: 'count', className: 'dnh-count', 'aria-hidden': 'true' }, count));
     }
 

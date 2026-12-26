@@ -82,21 +82,6 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
       h('path', { key: 'bubble', d: 'M3.2 3.4h9.6c.5 0 .9.4.9.9v5.1c0 .5-.4.9-.9.9H7.4L4.2 12.8v-2.5h-1c-.5 0-.9-.4-.9-.9V4.3c0-.5.4-.9.9-.9Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
       h('path', { key: 'lines', d: 'M5 6h6M5 8.1h3.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
     ]);
-  const modeIcon = (key) => h('svg', {
-    key,
-    className: 'smk-attn-muted-icon dnh-mode-icon',
-    viewBox: '0 0 16 16',
-    width: 14,
-    height: 14,
-    fill: 'none',
-    'aria-hidden': 'true',
-    focusable: 'false',
-  }, [
-    h('path', { key: 'top', d: 'M2.5 4.5h10.5M2.5 11.5h10.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
-    h('circle', { key: 'top-knob', cx: 5.5, cy: 4.5, r: 1.6, fill: 'currentColor' }),
-    h('circle', { key: 'bottom-knob', cx: 10.5, cy: 11.5, r: 1.6, fill: 'currentColor' }),
-  ]);
-
   return function HistoryHud() {
     const [, bump] = React.useState(0);
     const rootRef = React.useRef(null);
@@ -248,7 +233,11 @@ function createHistoryHud(React, nav, marks, panel, t, preferences, barMode) {
       'aria-pressed': historyDock,
       'data-bar-mode': historyDock ? 'history' : 'pinned',
       onClick: () => barMode.toggle(),
-    }, modeIcon('mode')) : null;
+    }, h('span', {
+      key: 'mode-label',
+      className: 'dnh-mode-label',
+      'data-mode-label': historyDock ? 'HIST' : 'Tag',
+    }, historyDock ? 'HIST' : 'Tag')) : null;
     const actions = h('div', {
       key: 'actions',
       className: 'dnh-hist-actions',

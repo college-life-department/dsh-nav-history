@@ -3,6 +3,8 @@ const marksZh = {
   'shortcut.toggle': '会话标记：标记 / 取消标记当前会话',
   'shortcut.attention': '浏览历史：打开完整浏览历史',
   'shortcut.barMode': '底栏切换：标记会话栏 / 浏览历史栏',
+  'shortcut.prevPinned': '会话标记：切换到上一个标记会话',
+  'shortcut.nextPinned': '会话标记：切换到下一个标记会话',
 
   'history.title': '浏览历史',
   'history.current': '当前',
@@ -78,7 +80,7 @@ const marksZh = {
   'config.anchorBottom': '左下角',
   'config.anchorHint': '浏览历史位于中间对话栏左侧；从左上角向下展开，或从左下角向上展开。',
   'config.shortcuts': '快捷键',
-  'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；一个全局快捷键打开完整浏览历史，另一个在标记会话栏与浏览历史栏之间切换。',
+  'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；一个全局快捷键打开完整浏览历史，另一个在标记会话栏与浏览历史栏之间切换。桌面端还可用 Alt+Shift+← / → 按底栏顺序切换标记会话，到头后循环。',
 
   'toast.none': '还没有标记的会话',
   'toast.noAttention': '没有待关注的会话',
@@ -93,6 +95,8 @@ const marksEn = {
   'shortcut.toggle': 'Session marks: mark / unmark the current session',
   'shortcut.attention': 'Browse history: open the full history list',
   'shortcut.barMode': 'Bottom bar: switch between marked conversations and browse history',
+  'shortcut.prevPinned': 'Session marks: switch to the previous marked conversation',
+  'shortcut.nextPinned': 'Session marks: switch to the next marked conversation',
 
   'history.title': 'Browse history',
   'history.current': 'Current',
@@ -168,7 +172,7 @@ const marksEn = {
   'config.anchorBottom': 'Bottom left',
   'config.anchorHint': 'Browse history sits on the left of the conversation column; it opens down from the top left or up from the bottom left.',
   'config.shortcuts': 'Shortcuts',
-  'config.shortcutHint': 'Press once to mark the current session and again to unmark it. One global shortcut opens the full browse history; another switches the bottom bar between marked conversations and browse history.',
+  'config.shortcutHint': 'Press once to mark the current session and again to unmark it. One global shortcut opens the full browse history; another switches the bottom bar between marked conversations and browse history. On desktop, Alt+Shift+← / → step through marked conversations in dock order and wrap at either end.',
 
   'toast.none': 'No marked sessions yet',
   'toast.noAttention': 'Nothing needs attention right now',

@@ -80,6 +80,8 @@ window.__ModuleLoader__.load({
     nextMessage: '下一条用户消息',
     prevSession: '工作区上一个会话',
     nextSession: '工作区下一个会话',
+    prevPinned: '切换到上一个标记会话',
+    nextPinned: '切换到下一个标记会话',
     focusInput: '聚焦会话输入框',
   
     'config.title': '标记会话与导航',
@@ -109,6 +111,8 @@ window.__ModuleLoader__.load({
     nextMessage: 'Next user message',
     prevSession: 'Previous workspace session',
     nextSession: 'Next workspace session',
+    prevPinned: 'Switch to previous marked conversation',
+    nextPinned: 'Switch to next marked conversation',
     focusInput: 'Focus the session message box',
   
     'config.title': 'Marked conversations and navigation',
@@ -234,6 +238,9 @@ window.__ModuleLoader__.load({
     }
     .dnh-item-panel {
       color: var(--dsw-alias-label-secondary);
+    }
+    .dnh-item-active.dnh-item-panel {
+      color: var(--dsw-alias-label-primary);
     }
     .dnh-count {
       flex: none;
@@ -399,6 +406,13 @@ window.__ModuleLoader__.load({
     }
     .dnh-more-row:hover {
       background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+    }
+    .dnh-more-row.dnh-more-active {
+      background: var(--dsw-alias-bg-layer-3, rgba(127, 127, 127, 0.12));
+    }
+    .dnh-more-row.dnh-more-active .dnh-more-main {
+      color: var(--dsw-alias-label-primary);
+      font-weight: 600;
     }
     .dnh-more-main {
       appearance: none;
@@ -2656,6 +2670,8 @@ window.__ModuleLoader__.load({
         snapshot.canForward === next.canForward &&
         snapshot.label === next.label &&
         snapshot.kind === next.kind &&
+        snapshot.panelId === next.panelId &&
+        snapshot.sessionId === next.sessionId &&
         snapshot.maxVisible === next.maxVisible &&
         snapshot.entryWidth === next.entryWidth &&
         snapshot.barHeight === next.barHeight &&
@@ -4799,6 +4815,8 @@ window.__ModuleLoader__.load({
         settingsSection(h, 'shortcuts', t('config.groupShortcuts'), props?.shortcutDisabledHint || t('keys.hint'),
           editor.row(COMMAND_IDS.back, t('back')),
           editor.row(COMMAND_IDS.forward, t('forward')),
+          editor.row(SM_PREV_PINNED_ID, t('prevPinned')),
+          editor.row(SM_NEXT_PINNED_ID, t('nextPinned')),
         ),
       );
     };
@@ -4953,11 +4971,23 @@ window.__ModuleLoader__.load({
   
       if (!enabled) return null;
   
-      const buttonTitle = (action) => {
-        const entry = preferences?.entry(COMMAND_IDS[action]);
+      const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+      const titleWithKeys = (label, id) => {
+        const entry = preferences?.entry(id);
         const keys = entry?.available && !entry.issue && !entry.conflicts?.length ? shortcutKeyText(entry) : '';
-        return keys ? `${t(action)} (${keys})` : t(action);
+        return keys ? `${label} (${keys})` : label;
       };
+      const buttonTitle = (action) => titleWithKeys(t(action), COMMAND_IDS[action]);
+      const backLabel = pinnedDock ? t('prevPinned') : t('back');
+      const forwardLabel = pinnedDock ? t('nextPinned') : t('forward');
+      const backTitle = pinnedDock ? titleWithKeys(backLabel, SM_PREV_PINNED_ID) : buttonTitle('back');
+      const forwardTitle = pinnedDock ? titleWithKeys(forwardLabel, SM_NEXT_PINNED_ID) : buttonTitle('forward');
+      const canPinnedStep = pinnedDock &&
+        typeof marks.cycle === 'function' &&
+        pinned.length > 0 &&
+        !(pinned.length === 1 && snapshot.panelId === null && pinned[0].sessionId === snapshot.sessionId);
+      const backDisabled = pinnedDock ? !canPinnedStep : !snapshot.canBack;
+      const forwardDisabled = pinnedDock ? !canPinnedStep : !snapshot.canForward;
       const count = snapshot.length > 1
         ? t('count')
           .replace('{index}', String(snapshot.index + 1))
@@ -4970,10 +5000,11 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'dnh-btn',
-            disabled: !snapshot.canBack,
-            title: buttonTitle('back'),
-            'aria-label': t('back'),
-            onClick: () => controller.back(),
+            disabled: backDisabled,
+            title: backTitle,
+            'aria-label': backLabel,
+            'data-dock-action': pinnedDock ? 'prev-pinned' : 'back',
+            onClick: () => (pinnedDock ? marks.cycle(-1) : controller.back()),
           },
           h(NavIcon, { direction: 'back' }),
         ),
@@ -4982,10 +5013,11 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'dnh-btn',
-            disabled: !snapshot.canForward,
-            title: buttonTitle('forward'),
-            'aria-label': t('forward'),
-            onClick: () => controller.forward(),
+            disabled: forwardDisabled,
+            title: forwardTitle,
+            'aria-label': forwardLabel,
+            'data-dock-action': pinnedDock ? 'next-pinned' : 'forward',
+            onClick: () => (pinnedDock ? marks.cycle(1) : controller.forward()),
           },
           h(NavIcon, { direction: 'forward' }),
         ),
@@ -5034,8 +5066,7 @@ window.__ModuleLoader__.load({
       };
   
       // Marked-session docking belongs to the session-marks tool. If that tool
-      // is off, fall back to plain navigation history instead of an empty bar.
-      const pinnedDock = Boolean(marks && marksEnabled && !historyDock);
+      // is off, pinnedDock is false and the bar (and its arrows) use history.
       if (pinnedDock) {
         const list = pinned;
         const visible = list.slice(0, Math.max(1, snapshot.maxVisible));
@@ -5046,18 +5077,21 @@ window.__ModuleLoader__.load({
         for (const entry of visible) {
           const label = pinLabel(entry);
           const accessibleName = statusTitle(entry);
+          const active = snapshot.sessionId === entry.sessionId;
           children.push(h('div', {
             key: `pin-${entry.sessionId}`,
-            className: 'dnh-pin',
+            className: `dnh-pin${active ? ' dnh-pin-active' : ''}`,
             style: { maxWidth: `${snapshot.entryWidth}px` },
             'data-session-mark': entry.sessionId,
             'data-state': entry.status,
+            'data-active': active ? 'true' : undefined,
           },
             h('button', {
               type: 'button',
-              className: 'dnh-item dnh-pin-main',
+              className: `dnh-item dnh-pin-main${active ? ' dnh-item-active' : ''}`,
               title: accessibleName,
               'aria-label': accessibleName,
+              'aria-current': active ? 'page' : undefined,
               'data-session-id': entry.sessionId,
               onClick: () => openPinned(entry.sessionId),
             },
@@ -5106,12 +5140,20 @@ window.__ModuleLoader__.load({
               ...hidden.map((entry) => {
                 const label = pinLabel(entry);
                 const accessibleName = statusTitle(entry);
-                return h('div', { key: `more-${entry.sessionId}`, className: 'dnh-more-row', 'data-session-mark': entry.sessionId, 'data-state': entry.status },
+                const active = snapshot.sessionId === entry.sessionId;
+                return h('div', {
+                  key: `more-${entry.sessionId}`,
+                  className: `dnh-more-row${active ? ' dnh-more-active' : ''}`,
+                  'data-session-mark': entry.sessionId,
+                  'data-state': entry.status,
+                  'data-active': active ? 'true' : undefined,
+                },
                   h('button', {
                     type: 'button',
                     className: 'dnh-more-main',
                     title: accessibleName,
                     'aria-label': accessibleName,
+                    'aria-current': active ? 'page' : undefined,
                     'data-session-id': entry.sessionId,
                     onClick: () => openPinned(entry.sessionId),
                   }, pinIcon(entry.status, 'state'), h('span', { className: 'dnh-pin-title' }, label)),
@@ -5161,7 +5203,7 @@ window.__ModuleLoader__.load({
         }
       }
   
-      if ((!marks || historyDock) && count !== '') {
+      if (!pinnedDock && count !== '') {
         children.push(h('span', { key: 'count', className: 'dnh-count', 'aria-hidden': 'true' }, count));
       }
   
@@ -8134,6 +8176,8 @@ window.__ModuleLoader__.load({
   const SM_TOGGLE_ID = 'nav-history.marks.toggle';
   const SM_ATTENTION_ID = 'nav-history.marks.attention';
   const SM_BAR_MODE_ID = 'nav-history.marks.bar-mode';
+  const SM_PREV_PINNED_ID = 'nav-history.marks.prev';
+  const SM_NEXT_PINNED_ID = 'nav-history.marks.next';
   const SM_SHORTCUT_IDS = [SM_TOGGLE_ID, SM_ATTENTION_ID, SM_BAR_MODE_ID];
   const SM_REGIONS = ['page', 'editable'];
   const SM_TOAST_MS = 1800;
@@ -8383,6 +8427,8 @@ window.__ModuleLoader__.load({
     'shortcut.toggle': '会话标记：标记 / 取消标记当前会话',
     'shortcut.attention': '浏览历史：打开完整浏览历史',
     'shortcut.barMode': '底栏切换：标记会话栏 / 浏览历史栏',
+    'shortcut.prevPinned': '会话标记：切换到上一个标记会话',
+    'shortcut.nextPinned': '会话标记：切换到下一个标记会话',
   
     'history.title': '浏览历史',
     'history.current': '当前',
@@ -8458,7 +8504,7 @@ window.__ModuleLoader__.load({
     'config.anchorBottom': '左下角',
     'config.anchorHint': '浏览历史位于中间对话栏左侧；从左上角向下展开，或从左下角向上展开。',
     'config.shortcuts': '快捷键',
-    'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；一个全局快捷键打开完整浏览历史，另一个在标记会话栏与浏览历史栏之间切换。',
+    'config.shortcutHint': '按一次标记当前会话，再按一次取消标记；一个全局快捷键打开完整浏览历史，另一个在标记会话栏与浏览历史栏之间切换。桌面端还可用 Alt+Shift+← / → 按底栏顺序切换标记会话，到头后循环。',
   
     'toast.none': '还没有标记的会话',
     'toast.noAttention': '没有待关注的会话',
@@ -8473,6 +8519,8 @@ window.__ModuleLoader__.load({
     'shortcut.toggle': 'Session marks: mark / unmark the current session',
     'shortcut.attention': 'Browse history: open the full history list',
     'shortcut.barMode': 'Bottom bar: switch between marked conversations and browse history',
+    'shortcut.prevPinned': 'Session marks: switch to the previous marked conversation',
+    'shortcut.nextPinned': 'Session marks: switch to the next marked conversation',
   
     'history.title': 'Browse history',
     'history.current': 'Current',
@@ -8548,7 +8596,7 @@ window.__ModuleLoader__.load({
     'config.anchorBottom': 'Bottom left',
     'config.anchorHint': 'Browse history sits on the left of the conversation column; it opens down from the top left or up from the bottom left.',
     'config.shortcuts': 'Shortcuts',
-    'config.shortcutHint': 'Press once to mark the current session and again to unmark it. One global shortcut opens the full browse history; another switches the bottom bar between marked conversations and browse history.',
+    'config.shortcutHint': 'Press once to mark the current session and again to unmark it. One global shortcut opens the full browse history; another switches the bottom bar between marked conversations and browse history. On desktop, Alt+Shift+← / → step through marked conversations in dock order and wrap at either end.',
   
     'toast.none': 'No marked sessions yet',
     'toast.noAttention': 'Nothing needs attention right now',
@@ -9160,22 +9208,23 @@ window.__ModuleLoader__.load({
     }
     .dnh-mode-toggle {
       position: relative;
+      box-sizing: border-box;
+      justify-content: center;
+      min-width: 40px;
+      padding: 0 7px;
       transition: color 120ms ease, opacity 120ms ease;
+    }
+    .dnh-mode-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
     }
     .dnh-mode-toggle[data-bar-mode='history'] {
       opacity: 1;
       color: var(--dsw-alias-brand-primary);
-    }
-    .dnh-mode-toggle[data-bar-mode='history']::after {
-      content: '';
-      position: absolute;
-      left: 50%;
-      bottom: 3px;
-      width: 4px;
-      height: 4px;
-      margin-left: -2px;
-      border-radius: 50%;
-      background: currentColor;
     }
     .dnh-hist-dock .dnh-hist-toggle {
       color: var(--dsw-alias-label-secondary);
@@ -9296,6 +9345,7 @@ window.__ModuleLoader__.load({
   function createSessionMarks(options) {
     const ctx = options.ctx;
     const t = options.t;
+    const openSession = typeof options.openSession === 'function' ? options.openSession : null;
     let state = loadMarkState();
     const listeners = new Set();
     let toast = null;
@@ -9956,6 +10006,13 @@ window.__ModuleLoader__.load({
   
     function open(sessionId) {
       if (typeof sessionId !== 'string' || sessionId === '') return false;
+      if (openSession) {
+        try {
+          return openSession(sessionId) !== false;
+        } catch (error) {
+          return false;
+        }
+      }
       const workspace = service('uiWorkspace');
       if (!workspace || typeof workspace.openSession !== 'function') return false;
       try {
@@ -9968,7 +10025,7 @@ window.__ModuleLoader__.load({
   
     /** Jump to the next/previous marked session, wrapping at either end. */
     function cycle(delta) {
-      const order = entries().map((entry) => entry.sessionId);
+      const order = pinnedEntries().map((entry) => entry.sessionId);
       if (order.length === 0) {
         notify(t('toast.none'));
         return false;
@@ -10181,7 +10238,7 @@ window.__ModuleLoader__.load({
     };
   }
 
-  /** Editable global shortcuts for marking the active session and opening its attention list. */
+  /** Editable global shortcuts for marking the active session, its attention list and marked-session navigation. */
 
 
 
@@ -10218,6 +10275,15 @@ window.__ModuleLoader__.load({
       'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
       'web:windows': { ...web, modifiers: web.modifiers.slice() },
       'web:macos': { ...web, modifiers: web.modifiers.slice() },
+    };
+  }
+  
+  /** Desktop Alt+Shift+← / → step through marked conversations in the dock's order. */
+  function pinnedStepBinding(code) {
+    const desktop = { code, modifiers: ['alt', 'shift'] };
+    return {
+      'desktop:windows': { ...desktop, modifiers: desktop.modifiers.slice() },
+      'desktop:macos': { ...desktop, modifiers: desktop.modifiers.slice() },
     };
   }
   
@@ -10269,6 +10335,16 @@ window.__ModuleLoader__.load({
     ], () => {
       if (barMode && typeof barMode.toggle === 'function') barMode.toggle();
     }, barModeBinding());
+  
+    add(SM_PREV_PINNED_ID, 'shortcut.prevPinned', [
+      'previous marked conversation', 'previous marked session', 'previous pinned conversation',
+      'previous marked', '上一个标记会话', '上一个标记对话', '上一个标记', '切换上一个标记会话',
+    ], () => controller.cycle(-1), pinnedStepBinding('ArrowLeft'));
+  
+    add(SM_NEXT_PINNED_ID, 'shortcut.nextPinned', [
+      'next marked conversation', 'next marked session', 'next pinned conversation',
+      'next marked', '下一个标记会话', '下一个标记对话', '下一个标记', '切换下一个标记会话',
+    ], () => controller.cycle(1), pinnedStepBinding('ArrowRight'));
   
     return () => {
       for (const dispose of disposers.splice(0)) {
@@ -11774,21 +11850,6 @@ window.__ModuleLoader__.load({
         h('path', { key: 'bubble', d: 'M3.2 3.4h9.6c.5 0 .9.4.9.9v5.1c0 .5-.4.9-.9.9H7.4L4.2 12.8v-2.5h-1c-.5 0-.9-.4-.9-.9V4.3c0-.5.4-.9.9-.9Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
         h('path', { key: 'lines', d: 'M5 6h6M5 8.1h3.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
       ]);
-    const modeIcon = (key) => h('svg', {
-      key,
-      className: 'smk-attn-muted-icon dnh-mode-icon',
-      viewBox: '0 0 16 16',
-      width: 14,
-      height: 14,
-      fill: 'none',
-      'aria-hidden': 'true',
-      focusable: 'false',
-    }, [
-      h('path', { key: 'top', d: 'M2.5 4.5h10.5M2.5 11.5h10.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
-      h('circle', { key: 'top-knob', cx: 5.5, cy: 4.5, r: 1.6, fill: 'currentColor' }),
-      h('circle', { key: 'bottom-knob', cx: 10.5, cy: 11.5, r: 1.6, fill: 'currentColor' }),
-    ]);
-
     return function HistoryHud() {
       const [, bump] = React.useState(0);
       const rootRef = React.useRef(null);
@@ -11940,7 +12001,11 @@ window.__ModuleLoader__.load({
         'aria-pressed': historyDock,
         'data-bar-mode': historyDock ? 'history' : 'pinned',
         onClick: () => barMode.toggle(),
-      }, modeIcon('mode')) : null;
+      }, h('span', {
+        key: 'mode-label',
+        className: 'dnh-mode-label',
+        'data-mode-label': historyDock ? 'HIST' : 'Tag',
+      }, historyDock ? 'HIST' : 'Tag')) : null;
       const actions = h('div', {
         key: 'actions',
         className: 'dnh-hist-actions',
@@ -12107,7 +12172,11 @@ window.__ModuleLoader__.load({
       });
       const preferences = createShortcutPreferences(ctx.shortcuts);
       keep(ctx.effect(() => () => preferences.dispose(), 'nav-history: shortcut preferences'));
-      const marks = createSessionMarks({ ctx, t: marksT });
+      const marks = createSessionMarks({
+        ctx,
+        t: marksT,
+        openSession: (sessionId) => controller.openSession(sessionId),
+      });
       keep(ctx.effect(() => () => marks.dispose(), 'nav-history: session marks'));
       const barMode = createBarModeStore();
       keep(ctx.effect(() => () => barMode.dispose(), 'nav-history: bottom bar mode'));

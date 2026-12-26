@@ -16,6 +16,8 @@ const zh = {
   nextMessage: '下一条用户消息',
   prevSession: '工作区上一个会话',
   nextSession: '工作区下一个会话',
+  prevPinned: '切换到上一个标记会话',
+  nextPinned: '切换到下一个标记会话',
   focusInput: '聚焦会话输入框',
 
   'config.title': '标记会话与导航',
@@ -45,6 +47,8 @@ const en = {
   nextMessage: 'Next user message',
   prevSession: 'Previous workspace session',
   nextSession: 'Next workspace session',
+  prevPinned: 'Switch to previous marked conversation',
+  nextPinned: 'Switch to next marked conversation',
   focusInput: 'Focus the session message box',
 
   'config.title': 'Marked conversations and navigation',
